@@ -3,6 +3,7 @@ import datetime
 import pandas as pd
 from fpdf import FPDF
 from supabase import create_client
+import urllib.parse
 
 # ==========================================
 # CONEXÃO COM SUPABASE
@@ -16,7 +17,7 @@ def init_connection():
 supabase = init_connection()
 
 # ==========================================
-# PALETA RURAL (PALHA CLARA / PALHA ESCURA)
+# CONFIGURAÇÃO DA PÁGINA E ESTILO RURAL
 # ==========================================
 PALHA_CLARA = "#F5E6C8"
 PALHA_ESCURA = "#C9A96A"
@@ -30,58 +31,83 @@ st.markdown(f"""
 <style>
     .stApp {{ background-color: #FAF3E0; }}
     .titulo-jj {{
-        text-align: center;
-        color: {PALHA_CLARA};
-        background-color: {MARROM};
-        padding: 18px;
-        border-radius: 12px;
-        font-size: 42px;
-        font-weight: bold;
-        letter-spacing: 3px;
-        text-shadow: 2px 2px 6px #000;
+        text-align: center; color: {PALHA_CLARA}; background-color: {MARROM};
+        padding: 16px; border-radius: 12px; font-size: 40px; font-weight: bold;
+        letter-spacing: 3px; text-shadow: 2px 2px 6px #000;
     }}
     .subtitulo-jj {{
-        text-align: center;
-        color: {OURO};
-        font-style: italic;
-        margin-top: 6px;
-        font-size: 18px;
+        text-align: center; color: {OURO}; font-style: italic; margin-top: 4px; font-size: 18px;
     }}
-    section[data-testid="stSidebar"] {{
-        background-color: {PALHA_ESCURA};
-    }}
-    section[data-testid="stSidebar"] * {{
-        color: {MARROM} !important;
-        font-weight: 600;
-    }}
+    section[data-testid="stSidebar"] {{ background-color: {PALHA_ESCURA}; }}
+    section[data-testid="stSidebar"] * {{ color: {MARROM} !important; font-weight: 600; }}
     .stButton > button {{
-        background-color: {VERDE};
-        color: white;
-        font-weight: bold;
-        border-radius: 8px;
-        padding: 8px 18px;
+        background-color: {VERDE}; color: white; font-weight: bold;
+        border-radius: 8px; padding: 8px 18px;
     }}
-    .stButton > button:hover {{
-        background-color: {OURO};
-        color: {MARROM};
-    }}
+    .stButton > button:hover {{ background-color: {OURO}; color: {MARROM}; }}
     .stMetric {{
-        background-color: {PALHA_CLARA};
-        padding: 12px;
-        border-radius: 10px;
-        border: 2px solid {PALHA_ESCURA};
+        background-color: {PALHA_CLARA}; padding: 12px;
+        border-radius: 10px; border: 2px solid {PALHA_ESCURA};
     }}
 </style>
 """, unsafe_allow_html=True)
 
+# ==========================================
+# FUNÇÃO DE LOGIN
+# ==========================================
+def fazer_login():
+    st.markdown('<div class="titulo-jj">🐦 JJ CODORNAS</div>', unsafe_allow_html=True)
+    st.markdown('<div class="subtitulo-jj">Acesso ao Sistema</div>', unsafe_allow_html=True)
+
+    with st.form("login_form"):
+        user = st.text_input("Usuário")
+        senha = st.text_input("Senha", type="password")
+        btn = st.form_submit_button("Entrar")
+        if btn:
+            res = supabase.table("usuarios").select("*").eq("user_nome", user).eq("senha", senha).execute()
+            if res.data:
+                st.session_state["logado"] = True
+                st.session_state["usuario"] = res.data[0]["user_nome"]
+                st.session_state["tipo"] = res.data[0]["tipo"]
+                st.rerun()
+            else:
+                st.error("Usuário ou senha inválidos.")
+
+if "logado" not in st.session_state:
+    st.session_state["logado"] = False
+
+if not st.session_state["logado"]:
+    fazer_login()
+    st.stop()
+
+# Usuário logado
+usuario_logado = st.session_state["usuario"]
+tipo_usuario = st.session_state["tipo"]
+
+# Cabeçalho
 st.markdown('<div class="titulo-jj">🐦 JJ CODORNAS</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitulo-jj">Criatório Julcelio & Júlio — Do Sítio para sua Mesa!</div>', unsafe_allow_html=True)
+st.markdown(f'<div class="subtitulo-jj">Olá, {usuario_logado} ({tipo_usuario}) — Do Sítio para sua Mesa!</div>', unsafe_allow_html=True)
 
-menu = st.sidebar.selectbox("🌾 Menu", ["🥚 Incubação", "💰 Vendas", "📦 Estoque", "📊 Relatórios"])
+# Menu lateral
+menu = st.sidebar.selectbox("🌾 Menu", [
+    "🥚 Incubação", "💰 Vendas", "📦 Estoque",
+    "💵 Caixa / Financeiro", "📊 Relatórios", "👥 Usuários"
+])
+
+if st.sidebar.button("🚪 Sair"):
+    st.session_state["logado"] = False
+    st.rerun()
 
 # ==========================================
-# FUNÇÃO PARA GERAR PDF EM MEMÓRIA
+# FUNÇÕES AUXILIARES
 # ==========================================
+def registrar_caixa(tipo, descricao, valor, origem="Sistema"):
+    data = datetime.date.today().strftime("%d/%m/%Y")
+    supabase.table("caixa").insert({
+        "tipo": tipo, "descricao": descricao, "valor": valor,
+        "data": data, "origem": origem
+    }).execute()
+
 def gerar_pdf_bytes(venda):
     pdf = FPDF()
     pdf.add_page()
@@ -117,13 +143,13 @@ def gerar_pdf_bytes(venda):
     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
     pdf.ln(10)
     escrever_via("VIA DO ESTABELECIMENTO")
-
     return bytes(pdf.output(dest='S').encode('latin-1'))
 
-# ------------------ INCUBAÇÃO ------------------
+# ==========================================
+# ABA: INCUBAÇÃO
+# ==========================================
 if menu == "🥚 Incubação":
     st.subheader("Cadastrar Incubação")
-
     col1, col2, col3 = st.columns(3)
     with col1:
         ave = st.selectbox("Ave", ["Codorna", "Galinha"])
@@ -135,33 +161,38 @@ if menu == "🥚 Incubação":
     dias = 17 if ave == "Codorna" else 21
     data_inicio = data_inicio_input.strftime("%d/%m/%Y")
     data_eclosao = (data_inicio_input + datetime.timedelta(days=dias)).strftime("%d/%m/%Y")
+    st.info(f"📅 **Início:** {data_inicio}  |  🐣 **Eclosão prevista:** {data_eclosao} ({dias} dias)")
 
-    st.info(f"📅 **Início:** {data_inicio}  |  🐣 **Eclosão prevista:** {data_eclosao}  ({dias} dias de incubação)")
+    col_b1, col_b2 = st.columns(2)
+    with col_b1:
+        if st.button("Iniciar Incubação"):
+            supabase.table("incubacao").insert({
+                "ave": ave, "qtd_ovos": int(qtd), "data_inicio": data_inicio,
+                "dias_incubacao": dias, "data_eclosao": data_eclosao, "status": "Incubando"
+            }).execute()
+            st.success(f"Incubação de {ave} iniciada!")
+            st.rerun()
 
-    if st.button("Iniciar Incubação"):
-        supabase.table("incubacao").insert({
-            "ave": ave, "qtd_ovos": int(qtd), "data_inicio": data_inicio,
-            "dias_incubacao": dias, "data_eclosao": data_eclosao, "status": "Incubando"
-        }).execute()
-        st.success(f"Incubação de {ave} iniciada! Início: {data_inicio} — Eclosão: {data_eclosao}")
+    with col_b2:
+        if st.button("📲 Enviar Alerta WhatsApp"):
+            msg = f"🥚 *JJ CODORNAS - Alerta de Incubação*\nAve: {ave}\nQtd: {qtd} ovos\nInício: {data_inicio}\nEclosão: {data_eclosao} ({dias} dias)"
+            url = f"https://wa.me/5531992348963?text={urllib.parse.quote(msg)}"
+            st.markdown(f"[Clique aqui para abrir o WhatsApp]({url})")
 
     st.subheader("Incubações Ativas")
     res = supabase.table("incubacao").select("*").order("id", desc=True).execute()
     df = pd.DataFrame(res.data)
     if not df.empty:
-        df = df.rename(columns={
-            "id": "ID", "ave": "Ave", "qtd_ovos": "Qtd",
-            "data_inicio": "Data Início", "data_eclosao": "Data Final (Eclosão)",
-            "dias_incubacao": "Dias", "status": "Status"
-        })
-        st.dataframe(df[["ID", "Ave", "Qtd", "Data Início", "Data Final (Eclosão)", "Dias", "Status"]], use_container_width=True)
+        df = df.rename(columns={"id":"ID","ave":"Ave","qtd_ovos":"Qtd","data_inicio":"Data Início","data_eclosao":"Data Final (Eclosão)","dias_incubacao":"Dias","status":"Status"})
+        st.dataframe(df[["ID","Ave","Qtd","Data Início","Data Final (Eclosão)","Dias","Status"]], use_container_width=True)
     else:
-        st.info("Nenhuma incubação cadastrada ainda.")
+        st.info("Nenhuma incubação cadastrada.")
 
-# ------------------ VENDAS ------------------
+# ==========================================
+# ABA: VENDAS
+# ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
-
     res_est = supabase.table("estoque").select("produto, quantidade, preco_unit, unidade").order("produto").execute()
     df_est = pd.DataFrame(res_est.data)
     lista_produtos = df_est['produto'].tolist() if not df_est.empty else []
@@ -174,12 +205,11 @@ elif menu == "💰 Vendas":
             prod = st.selectbox("Produto (do Estoque)", lista_produtos)
             preco_sugerido = float(df_est.loc[df_est['produto'] == prod, 'preco_unit'].values[0])
             qtd_disponivel = int(df_est.loc[df_est['produto'] == prod, 'quantidade'].values[0])
-            st.caption(f"Disponível em estoque: **{qtd_disponivel}** {df_est.loc[df_est['produto'] == prod, 'unidade'].values[0]}")
+            st.caption(f"Disponível: **{qtd_disponivel}** {df_est.loc[df_est['produto'] == prod, 'unidade'].values[0]}")
         else:
-            prod = st.text_input("Produto (sem estoque cadastrado)", "Ovos de Codorna")
+            prod = st.text_input("Produto", "Ovos de Codorna")
             preco_sugerido = 0.0
             qtd_disponivel = None
-
     with col3:
         qtd = st.number_input("Quantidade", min_value=1, step=1, format="%d")
     with col4:
@@ -193,9 +223,9 @@ elif menu == "💰 Vendas":
 
     if st.button("Registrar Venda"):
         if qtd <= 0:
-            st.warning("Informe uma quantidade válida.")
+            st.warning("Quantidade inválida.")
         elif lista_produtos and qtd_disponivel is not None and qtd > qtd_disponivel:
-            st.error(f"❌ Estoque insuficiente! Disponível: {qtd_disponivel} — Solicitado: {qtd}")
+            st.error(f"Estoque insuficiente! Disponível: {qtd_disponivel}")
         else:
             total = (int(qtd) * v_unit) - desc
             status = "Pendente" if tipo == "A Prazo" else "Quitado"
@@ -203,119 +233,83 @@ elif menu == "💰 Vendas":
             supabase.table("vendas").insert({
                 "produto": prod, "qtd": int(qtd), "valor_unit": v_unit,
                 "desconto": desc, "valor_total": total, "tipo_pagamento": tipo,
-                "status_pagamento": status, "cliente": cliente, "data": data,
-                "estoque_baixado": 1
+                "status_pagamento": status, "cliente": cliente, "data": data, "estoque_baixado": 1
             }).execute()
             if lista_produtos:
                 supabase.table("estoque").update({"quantidade": qtd_disponivel - int(qtd)}).eq("produto", prod).execute()
-            st.success(f"Venda registrada! Total: R$ {total:.2f} ({tipo}). Estoque atualizado.")
+            if tipo == "À Vista":
+                registrar_caixa("Entrada", f"Venda à vista: {prod} ({cliente})", total, "Vendas")
+            st.success(f"Venda registrada! Total: R$ {total:.2f}")
 
     st.subheader("Últimas Vendas")
     res_ven = supabase.table("vendas").select("*").order("id", desc=True).execute()
     df_vendas = pd.DataFrame(res_ven.data)
     if not df_vendas.empty:
-        df_vendas_view = df_vendas.rename(columns={
-            "id": "ID", "cliente": "Cliente", "produto": "Produto", "qtd": "Qtd",
-            "valor_unit": "V.Unit", "desconto": "Desc", "valor_total": "Total",
-            "tipo_pagamento": "Pagamento", "status_pagamento": "Status", "data": "Data"
-        })
-        st.dataframe(df_vendas_view[["ID", "Cliente", "Produto", "Qtd", "V.Unit", "Desc", "Total", "Pagamento", "Status", "Data"]], use_container_width=True)
+        df_v = df_vendas.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
+        st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
 
-        st.markdown("### 🛠️ Ações em Vendas Existentes")
-        venda_id_sel = st.selectbox("Selecione o ID da Venda:", df_vendas_view['ID'].tolist(), key="sel_venda_acao")
-        venda_row = df_vendas_view[df_vendas_view['ID'] == venda_id_sel].iloc[0]
+        st.markdown("### 🛠️ Ações em Vendas")
+        vid = st.selectbox("ID da Venda:", df_v['ID'].tolist())
+        vrow = df_v[df_v['ID'] == vid].iloc[0]
 
-        col_a, col_b = st.columns(2)
-        with col_a:
-            if st.button("💵 Quitar Venda (se Pendente)"):
-                if venda_row['Status'] == 'Quitado':
-                    st.info("Esta venda já está quitada.")
-                else:
-                    supabase.table("vendas").update({"status_pagamento": "Quitado"}).eq("id", int(venda_id_sel)).execute()
-                    st.success("Venda quitada com sucesso!")
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button("💵 Quitar Venda"):
+                if vrow['Status'] != 'Quitado':
+                    supabase.table("vendas").update({"status_pagamento":"Quitado"}).eq("id", int(vid)).execute()
+                    registrar_caixa("Entrada", f"Quitação venda #{vid} ({vrow['Cliente']})", float(vrow['Total']), "Vendas")
+                    st.success("Quitada!")
+                    st.rerun()
+        with c2:
+            if st.button("❌ Estornar / Cancelar"):
+                baixado = df_vendas[df_vendas['ID'] == vid]['estoque_baixado'].values[0]
+                if vrow['Status'] != 'Cancelada' and baixado == 1:
+                    supabase.table("vendas").update({"status_pagamento":"Cancelada","estoque_baixado":0}).eq("id", int(vid)).execute()
+                    rp = supabase.table("estoque").select("quantidade").eq("produto", vrow['Produto']).execute()
+                    if rp.data:
+                        supabase.table("estoque").update({"quantidade": rp.data[0]['quantidade'] + int(vrow['Qtd'])}).eq("produto", vrow['Produto']).execute()
+                    registrar_caixa("Saida", f"Estorno venda #{vid}", float(vrow['Total']), "Estorno")
+                    st.success("Cancelada e estornada!")
                     st.rerun()
 
-        with col_b:
-            if st.button("❌ Estornar / Cancelar Venda"):
-                baixado = df_vendas[df_vendas['ID'] == venda_id_sel]['estoque_baixado'].values[0]
-                if venda_row['Status'] == 'Cancelada' or baixado == 0:
-                    st.warning("Esta venda já foi cancelada/estornada.")
-                else:
-                    supabase.table("vendas").update({"status_pagamento": "Cancelada", "estoque_baixado": 0}).eq("id", int(venda_id_sel)).execute()
-                    res_prod = supabase.table("estoque").select("quantidade").eq("produto", venda_row['Produto']).execute()
-                    if res_prod.data:
-                        qtd_atual = res_prod.data[0]['quantidade']
-                        supabase.table("estoque").update({"quantidade": qtd_atual + int(venda_row['Qtd'])}).eq("produto", venda_row['Produto']).execute()
-                    st.success(f"Venda #{venda_id_sel} cancelada! Estoque devolvido.")
-                    st.rerun()
+        st.markdown("#### 📄 Recibo PDF (2 Vias)")
+        v_pdf = {'data':vrow['Data'],'cliente':vrow['Cliente'],'produto':vrow['Produto'],'qtd':vrow['Qtd'],'valor_unit':vrow['V.Unit'],'desconto':vrow['Desc'],'valor_total':vrow['Total'],'tipo_pagamento':vrow['Pagamento'],'status_pagamento':vrow['Status']}
+        st.download_button("⬇️ Baixar Recibo PDF", gerar_pdf_bytes(v_pdf), file_name=f"recibo_{vid}.pdf", mime="application/pdf")
 
-        st.markdown("#### 📄 Gerar Recibo em PDF (Duas Vias) para esta venda")
-        venda_para_pdf = {
-            'data': venda_row['Data'], 'cliente': venda_row['Cliente'],
-            'produto': venda_row['Produto'], 'qtd': venda_row['Qtd'],
-            'valor_unit': venda_row['V.Unit'], 'desconto': venda_row['Desc'],
-            'valor_total': venda_row['Total'], 'tipo_pagamento': venda_row['Pagamento'],
-            'status_pagamento': venda_row['Status'],
-        }
-        pdf_bytes = gerar_pdf_bytes(venda_para_pdf)
-        st.download_button(
-            label="⬇️ Baixar Recibo PDF (Duas Vias)",
-            data=pdf_bytes,
-            file_name=f"recibo_jj_{venda_id_sel}_{datetime.date.today()}.pdf",
-            mime="application/pdf"
-        )
-    else:
-        st.info("Nenhuma venda registrada ainda.")
-
-# ------------------ ESTOQUE ------------------
+# ==========================================
+# ABA: ESTOQUE
+# ==========================================
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
-
     col1, col2, col3, col4, col5 = st.columns(5)
-    with col1:
-        prod_est = st.text_input("Produto", key="est_prod")
-    with col2:
-        cat_est = st.selectbox("Categoria", ["Ovos", "Ração", "Insumos", "Aves", "Outros"], key="est_cat")
-    with col3:
-        qtd_est = st.number_input("Quantidade", min_value=0, step=1, format="%d", key="est_qtd")
-    with col4:
-        preco_est = st.number_input("Preço Unit (R$)", min_value=0.0, step=0.5, key="est_preco")
-    with col5:
-        min_est = st.number_input("Estoque Mín.", min_value=0, step=1, format="%d", key="est_min")
-
-    unidade_est = st.selectbox("Unidade", ["Unidade", "Dúzia", "Bandeja (30)", "Kg", "Saco"], key="est_unid")
+    with col1: prod_est = st.text_input("Produto", key="est_prod")
+    with col2: cat_est = st.selectbox("Categoria", ["Ovos","Ração","Insumos","Aves","Outros"])
+    with col3: qtd_est = st.number_input("Quantidade", min_value=0, step=1, format="%d")
+    with col4: preco_est = st.number_input("Preço Unit (R$)", min_value=0.0, step=0.5)
+    with col5: min_est = st.number_input("Estoque Mín.", min_value=0, step=1, format="%d")
+    unidade_est = st.selectbox("Unidade", ["Unidade","Dúzia","Bandeja (30)","Kg","Saco"])
 
     if st.button("Adicionar ou Atualizar Produto"):
-        if not prod_est:
-            st.warning("Informe o nome do produto.")
-        else:
+        if prod_est:
             supabase.table("estoque").upsert({
                 "produto": prod_est, "categoria": cat_est, "quantidade": int(qtd_est),
                 "preco_unit": preco_est, "estoque_min": int(min_est), "unidade": unidade_est
             }, on_conflict="produto").execute()
-            st.success(f"Produto '{prod_est}' salvo/atualizado com sucesso!")
+            st.success("Salvo!")
 
-    st.markdown("### ✏️ Editar Estoque Diretamente na Tabela")
+    st.markdown("### ✏️ Editar Estoque na Tabela")
     res_est = supabase.table("estoque").select("*").order("produto").execute()
     df_est = pd.DataFrame(res_est.data)
-
-    if df_est.empty:
-        st.info("Nenhum produto cadastrado no estoque ainda.")
-    else:
-        edited_df = st.data_editor(
-            df_est, num_rows="dynamic", use_container_width=True, key="editor_estoque",
+    if not df_est.empty:
+        edited_df = st.data_editor(df_est, num_rows="dynamic", use_container_width=True,
             column_config={
                 "id": st.column_config.NumberColumn("ID", disabled=True, format="%d"),
-                "produto": st.column_config.TextColumn("Produto"),
-                "categoria": st.column_config.SelectboxColumn("Categoria", options=["Ovos", "Ração", "Insumos", "Aves", "Outros"]),
                 "quantidade": st.column_config.NumberColumn("Quantidade", min_value=0, step=1, format="%d"),
                 "preco_unit": st.column_config.NumberColumn("Preço Unit (R$)", format="R$ %.2f"),
                 "estoque_min": st.column_config.NumberColumn("Estoque Mín.", min_value=0, step=1, format="%d"),
-                "unidade": st.column_config.SelectboxColumn("Unidade", options=["Unidade", "Dúzia", "Bandeja (30)", "Kg", "Saco"]),
-            }
-        )
-        if st.button("💾 Salvar Alterações no Estoque"):
-            for idx, row in edited_df.iterrows():
+            })
+        if st.button("💾 Salvar Alterações"):
+            for _, row in edited_df.iterrows():
                 if pd.notna(row['id']):
                     supabase.table("estoque").update({
                         "produto": row['produto'], "categoria": row['categoria'],
@@ -328,17 +322,72 @@ elif menu == "📦 Estoque":
                         "quantidade": int(row['quantidade']), "preco_unit": row['preco_unit'],
                         "estoque_min": int(row['estoque_min']), "unidade": row['unidade']
                     }).execute()
-            st.success("Alterações salvas com sucesso!")
+            st.success("Alterações salvas!")
+            st.rerun()
+    else:
+        st.info("Nenhum produto no estoque.")
+
+# ==========================================
+# ABA: CAIXA / FINANCEIRO
+# ==========================================
+elif menu == "💵 Caixa / Financeiro":
+    st.subheader("💵 Controle de Caixa e Financeiro")
+
+    # Saldo Inicial (Configuração)
+    res_cfg = supabase.table("configuracoes").select("*").eq("chave", "saldo_inicial").execute()
+    saldo_inicial_atual = float(res_cfg.data[0]["valor"]) if res_cfg.data else 0.0
+
+    col_s1, col_s2 = st.columns([3, 1])
+    with col_s1:
+        novo_saldo_ini = st.number_input("Saldo Inicial / Valor que já tem em Caixa (R$)", min_value=0.0, step=10.0, value=saldo_inicial_atual)
+    with col_s2:
+        st.write("")
+        st.write("")
+        if st.button("Atualizar Saldo Inicial"):
+            supabase.table("configuracoes").upsert({"chave": "saldo_inicial", "valor": str(novo_saldo_ini)}).execute()
+            st.success("Saldo inicial atualizado!")
             st.rerun()
 
-        baixos = df_est[df_est['quantidade'] <= df_est['estoque_min']]
-        if not baixos.empty:
-            st.warning("⚠️ Produtos com estoque baixo:\n" + "\n".join([f"- {r['produto']} (Qtd: {r['quantidade']} / Mín: {r['estoque_min']})" for _, r in baixos.iterrows()]))
+    # Lançamento Manual (Entrada / Saída)
+    st.markdown("### ➕ Novo Lançamento Manual")
+    col_l1, col_l2, col_l3, col_l4 = st.columns([1, 2, 1, 1])
+    with col_l1: tipo_mov = st.selectbox("Tipo", ["Entrada", "Saida"])
+    with col_l2: desc_mov = st.text_input("Descrição (ex: Compra de ração, Despesa luz)")
+    with col_l3: valor_mov = st.number_input("Valor (R$)", min_value=0.0, step=1.0)
+    with col_l4:
+        st.write("")
+        st.write("")
+        if st.button("Lançar"):
+            if desc_mov and valor_mov > 0:
+                registrar_caixa(tipo_mov, desc_mov, valor_mov, "Manual")
+                st.success("Lançamento registrado!")
+                st.rerun()
 
-# ------------------ RELATÓRIOS ------------------
+    # Cálculo do Saldo Atual
+    res_cx = supabase.table("caixa").select("*").order("id", desc=True).execute()
+    df_cx = pd.DataFrame(res_cx.data)
+    total_entradas = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
+    total_saidas = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
+    saldo_atual = saldo_inicial_atual + total_entradas - total_saidas
+
+    c_m1, c_m2, c_m3, c_m4 = st.columns(4)
+    c_m1.metric("Saldo Inicial", f"R$ {saldo_inicial_atual:.2f}")
+    c_m2.metric("Entradas", f"R$ {total_entradas:.2f}")
+    c_m3.metric("Saídas", f"R$ {total_saidas:.2f}")
+    c_m4.metric("💰 Saldo Atual em Caixa", f"R$ {saldo_atual:.2f}")
+
+    st.markdown("### 📜 Histórico de Movimentações")
+    if not df_cx.empty:
+        df_cx_view = df_cx.rename(columns={"id":"ID","tipo":"Tipo","descricao":"Descrição","valor":"Valor (R$)","data":"Data","origem":"Origem"})
+        st.dataframe(df_cx_view, use_container_width=True)
+    else:
+        st.info("Nenhuma movimentação registrada.")
+
+# ==========================================
+# ABA: RELATÓRIOS
+# ==========================================
 elif menu == "📊 Relatórios":
-    st.subheader("📊 Resumo Geral e Datas de Incubação")
-
+    st.subheader("📊 Resumo Geral")
     res_inc = supabase.table("incubacao").select("*").execute()
     res_ven = supabase.table("vendas").select("*").execute()
     res_est = supabase.table("estoque").select("*").execute()
@@ -346,19 +395,50 @@ elif menu == "📊 Relatórios":
     df_ven = pd.DataFrame(res_ven.data)
     df_est = pd.DataFrame(res_est.data)
 
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Incubações", len(df_inc))
-    col2.metric("Ovos Incubados", int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0)
-    col3.metric("Total Vendido (R$)", f"{df_ven['valor_total'].sum():.2f}" if not df_ven.empty else "0.00")
-    col4.metric("Itens em Estoque", int(df_est['quantidade'].sum()) if not df_est.empty else 0)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Incubações", len(df_inc))
+    c2.metric("Ovos Incubados", int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0)
+    c3.metric("Total Vendido (R$)", f"{df_ven['valor_total'].sum():.2f}" if not df_ven.empty else "0.00")
+    c4.metric("Itens em Estoque", int(df_est['quantidade'].sum()) if not df_est.empty else 0)
 
-    st.markdown("### 🥚 Detalhamento das Incubações (Data Início x Data Final)")
+    st.markdown("### 🥚 Detalhamento das Incubações")
     if not df_inc.empty:
-        df_inc_detalhe = df_inc.rename(columns={
-            "id": "ID", "ave": "Ave", "qtd_ovos": "Qtd",
-            "data_inicio": "Data Início", "dias_incubacao": "Dias Incubação",
-            "data_eclosao": "Data Final (Eclosão)", "status": "Status"
-        })
-        st.dataframe(df_inc_detalhe[["ID", "Ave", "Qtd", "Data Início", "Dias Incubação", "Data Final (Eclosão)", "Status"]], use_container_width=True)
+        df_i = df_inc.rename(columns={"id":"ID","ave":"Ave","qtd_ovos":"Qtd","data_inicio":"Data Início","dias_incubacao":"Dias","data_eclosao":"Data Final (Eclosão)","status":"Status"})
+        st.dataframe(df_i[["ID","Ave","Qtd","Data Início","Dias","Data Final (Eclosão)","Status"]], use_container_width=True)
     else:
-        st.info("Nenhuma incubação registrada ainda.")
+        st.info("Nenhuma incubação registrada.")
+
+# ==========================================
+# ABA: USUÁRIOS (SÓ MASTER)
+# ==========================================
+elif menu == "👥 Usuários":
+    st.subheader("👥 Gerenciar Usuários")
+    if tipo_usuario != "Master":
+        st.warning("Apenas usuários Master podem gerenciar usuários.")
+    else:
+        col_u1, col_u2, col_u3 = st.columns(3)
+        with col_u1: novo_u = st.text_input("Novo Usuário")
+        with col_u2: nova_s = st.text_input("Senha", type="password")
+        with col_u3: novo_t = st.selectbox("Tipo", ["Comum", "Master"])
+
+        if st.button("Cadastrar Usuário"):
+            if novo_u and nova_s:
+                try:
+                    supabase.table("usuarios").insert({"user_nome": novo_u, "senha": nova_s, "tipo": novo_t}).execute()
+                    st.success("Usuário cadastrado!")
+                    st.rerun()
+                except:
+                    st.error("Usuário já existe.")
+
+        res_u = supabase.table("usuarios").select("*").order("id").execute()
+        df_u = pd.DataFrame(res_u.data)
+        if not df_u.empty:
+            st.dataframe(df_u.rename(columns={"id":"ID","user_nome":"Usuário","tipo":"Tipo"})[["ID","Usuário","Tipo"]], use_container_width=True)
+            uid_del = st.selectbox("Excluir usuário ID:", df_u['id'].tolist())
+            if st.button("Excluir Usuário"):
+                if uid_del != 1: # não deixa excluir admin padrão
+                    supabase.table("usuarios").delete().eq("id", int(uid_del)).execute()
+                    st.success("Excluído!")
+                    st.rerun()
+                else:
+                    st.warning("Não é possível excluir o admin principal.")
