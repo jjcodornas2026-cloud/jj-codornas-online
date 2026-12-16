@@ -1,56 +1,19 @@
 import streamlit as st
-import sqlite3
 import datetime
 import pandas as pd
 from fpdf import FPDF
+from supabase import create_client
 
 # ==========================================
-# CONEXÃO E MIGRAÇÃO AUTOMÁTICA DO BANCO
+# CONEXÃO COM SUPABASE
 # ==========================================
-def get_conn():
-    return sqlite3.connect('jj_codornas.db', check_same_thread=False)
+@st.cache_resource
+def init_connection():
+    url = st.secrets["SUPABASE_URL"]
+    key = st.secrets["SUPABASE_KEY"]
+    return create_client(url, key)
 
-conn = get_conn()
-c = conn.cursor()
-
-# 1. Criação segura das tabelas
-c.execute('''CREATE TABLE IF NOT EXISTS incubacao (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ave TEXT, qtd_ovos INTEGER, data_inicio TEXT,
-    dias_incubacao INTEGER, data_eclosao TEXT, status TEXT)''')
-
-c.execute('''CREATE TABLE IF NOT EXISTS vendas (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    produto TEXT, qtd REAL, valor_unit REAL, desconto REAL,
-    valor_total REAL, tipo_pagamento TEXT, status_pagamento TEXT,
-    cliente TEXT, data TEXT)''')
-
-c.execute('''CREATE TABLE IF NOT EXISTS estoque (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    produto TEXT UNIQUE, categoria TEXT, quantidade INTEGER,
-    preco_unit REAL, estoque_min INTEGER, unidade TEXT)''')
-
-# 2. Função de migração automática
-def verificar_e_adicionar_coluna(tabela, coluna, tipo):
-    c.execute(f"PRAGMA table_info({tabela})")
-    colunas = [row[1] for row in c.fetchall()]
-    if coluna not in colunas:
-        c.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}")
-        conn.commit()
-
-verificar_e_adicionar_coluna("incubacao", "qtd_ovos", "INTEGER DEFAULT 0")
-verificar_e_adicionar_coluna("incubacao", "data_inicio", "TEXT")
-verificar_e_adicionar_coluna("incubacao", "dias_incubacao", "INTEGER DEFAULT 17")
-verificar_e_adicionar_coluna("incubacao", "data_eclosao", "TEXT")
-verificar_e_adicionar_coluna("incubacao", "status", "TEXT DEFAULT 'Incubando'")
-
-verificar_e_adicionar_coluna("vendas", "desconto", "REAL DEFAULT 0")
-verificar_e_adicionar_coluna("vendas", "cliente", "TEXT DEFAULT 'Consumidor Final'")
-verificar_e_adicionar_coluna("vendas", "tipo_pagamento", "TEXT DEFAULT 'À Vista'")
-verificar_e_adicionar_coluna("vendas", "status_pagamento", "TEXT DEFAULT 'Quitado'")
-verificar_e_adicionar_coluna("vendas", "estoque_baixado", "INTEGER DEFAULT 1")
-
-conn.commit()
+supabase = init_connection()
 
 # ==========================================
 # PALETA RURAL (PALHA CLARA / PALHA ESCURA)
@@ -60,7 +23,6 @@ PALHA_ESCURA = "#C9A96A"
 MARROM = "#3E2723"
 VERDE = "#2E7D32"
 OURO = "#D4A017"
-VERMELHO = "#B71C1C"
 
 st.set_page_config(page_title="JJ Codornas Online", page_icon="🐦", layout="wide")
 
@@ -177,28 +139,31 @@ if menu == "🥚 Incubação":
     st.info(f"📅 **Início:** {data_inicio}  |  🐣 **Eclosão prevista:** {data_eclosao}  ({dias} dias de incubação)")
 
     if st.button("Iniciar Incubação"):
-        c.execute("""INSERT INTO incubacao 
-            (ave, qtd_ovos, data_inicio, dias_incubacao, data_eclosao, status)
-            VALUES (?,?,?,?,?,?)""",
-            (ave, int(qtd), data_inicio, dias, data_eclosao, "Incubando"))
-        conn.commit()
+        supabase.table("incubacao").insert({
+            "ave": ave, "qtd_ovos": int(qtd), "data_inicio": data_inicio,
+            "dias_incubacao": dias, "data_eclosao": data_eclosao, "status": "Incubando"
+        }).execute()
         st.success(f"Incubação de {ave} iniciada! Início: {data_inicio} — Eclosão: {data_eclosao}")
 
     st.subheader("Incubações Ativas")
-    df = pd.read_sql_query("""
-        SELECT id AS ID, ave AS Ave, qtd_ovos AS Qtd,
-               data_inicio AS "Data Início",
-               data_eclosao AS "Data Final (Eclosão)",
-               dias_incubacao AS Dias, status AS Status
-        FROM incubacao ORDER BY id DESC
-    """, conn)
-    st.dataframe(df, use_container_width=True)
+    res = supabase.table("incubacao").select("*").order("id", desc=True).execute()
+    df = pd.DataFrame(res.data)
+    if not df.empty:
+        df = df.rename(columns={
+            "id": "ID", "ave": "Ave", "qtd_ovos": "Qtd",
+            "data_inicio": "Data Início", "data_eclosao": "Data Final (Eclosão)",
+            "dias_incubacao": "Dias", "status": "Status"
+        })
+        st.dataframe(df[["ID", "Ave", "Qtd", "Data Início", "Data Final (Eclosão)", "Dias", "Status"]], use_container_width=True)
+    else:
+        st.info("Nenhuma incubação cadastrada ainda.")
 
 # ------------------ VENDAS ------------------
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
 
-    df_est = pd.read_sql_query("SELECT produto, quantidade, preco_unit, unidade FROM estoque ORDER BY produto", conn)
+    res_est = supabase.table("estoque").select("produto, quantidade, preco_unit, unidade").order("produto").execute()
+    df_est = pd.DataFrame(res_est.data)
     lista_produtos = df_est['produto'].tolist() if not df_est.empty else []
 
     col1, col2, col3, col4 = st.columns(4)
@@ -218,7 +183,7 @@ elif menu == "💰 Vendas":
     with col3:
         qtd = st.number_input("Quantidade", min_value=1, step=1, format="%d")
     with col4:
-        v_unit = st.number_input("Valor Unitário (R$)", min_value=0.0, step=0.5)
+        v_unit = st.number_input("Valor Unitário (R$)", min_value=0.0, step=0.5, value=preco_sugerido)
 
     col5, col6 = st.columns(2)
     with col5:
@@ -235,27 +200,30 @@ elif menu == "💰 Vendas":
             total = (int(qtd) * v_unit) - desc
             status = "Pendente" if tipo == "A Prazo" else "Quitado"
             data = datetime.date.today().strftime("%d/%m/%Y")
-            c.execute("""INSERT INTO vendas 
-                (produto, qtd, valor_unit, desconto, valor_total, tipo_pagamento, status_pagamento, cliente, data, estoque_baixado)
-                VALUES (?,?,?,?,?,?,?,?,?,1)""",
-                (prod, int(qtd), v_unit, desc, total, tipo, status, cliente, data))
-            c.execute("UPDATE estoque SET quantidade = quantidade - ? WHERE produto = ?", (int(qtd), prod))
-            conn.commit()
+            supabase.table("vendas").insert({
+                "produto": prod, "qtd": int(qtd), "valor_unit": v_unit,
+                "desconto": desc, "valor_total": total, "tipo_pagamento": tipo,
+                "status_pagamento": status, "cliente": cliente, "data": data,
+                "estoque_baixado": 1
+            }).execute()
+            if lista_produtos:
+                supabase.table("estoque").update({"quantidade": qtd_disponivel - int(qtd)}).eq("produto", prod).execute()
             st.success(f"Venda registrada! Total: R$ {total:.2f} ({tipo}). Estoque atualizado.")
 
     st.subheader("Últimas Vendas")
-    df_vendas = pd.read_sql_query("""
-        SELECT id AS ID, cliente AS Cliente, produto AS Produto, qtd AS Qtd,
-               valor_unit AS "V.Unit", desconto AS Desc, valor_total AS Total,
-               tipo_pagamento AS Pagamento, status_pagamento AS Status, data AS Data
-        FROM vendas ORDER BY id DESC
-    """, conn)
-    st.dataframe(df_vendas, use_container_width=True)
-
-    st.markdown("### 🛠️ Ações em Vendas Existentes")
+    res_ven = supabase.table("vendas").select("*").order("id", desc=True).execute()
+    df_vendas = pd.DataFrame(res_ven.data)
     if not df_vendas.empty:
-        venda_id_sel = st.selectbox("Selecione o ID da Venda:", df_vendas['ID'].tolist(), key="sel_venda_acao")
-        venda_row = df_vendas[df_vendas['ID'] == venda_id_sel].iloc[0]
+        df_vendas_view = df_vendas.rename(columns={
+            "id": "ID", "cliente": "Cliente", "produto": "Produto", "qtd": "Qtd",
+            "valor_unit": "V.Unit", "desconto": "Desc", "valor_total": "Total",
+            "tipo_pagamento": "Pagamento", "status_pagamento": "Status", "data": "Data"
+        })
+        st.dataframe(df_vendas_view[["ID", "Cliente", "Produto", "Qtd", "V.Unit", "Desc", "Total", "Pagamento", "Status", "Data"]], use_container_width=True)
+
+        st.markdown("### 🛠️ Ações em Vendas Existentes")
+        venda_id_sel = st.selectbox("Selecione o ID da Venda:", df_vendas_view['ID'].tolist(), key="sel_venda_acao")
+        venda_row = df_vendas_view[df_vendas_view['ID'] == venda_id_sel].iloc[0]
 
         col_a, col_b = st.columns(2)
         with col_a:
@@ -263,37 +231,31 @@ elif menu == "💰 Vendas":
                 if venda_row['Status'] == 'Quitado':
                     st.info("Esta venda já está quitada.")
                 else:
-                    c.execute("UPDATE vendas SET status_pagamento='Quitado' WHERE id=?", (venda_id_sel,))
-                    conn.commit()
+                    supabase.table("vendas").update({"status_pagamento": "Quitado"}).eq("id", int(venda_id_sel)).execute()
                     st.success("Venda quitada com sucesso!")
                     st.rerun()
 
         with col_b:
             if st.button("❌ Estornar / Cancelar Venda"):
-                c.execute("SELECT estoque_baixado FROM vendas WHERE id=?", (venda_id_sel,))
-                baixado = c.fetchone()[0]
+                baixado = df_vendas[df_vendas['ID'] == venda_id_sel]['estoque_baixado'].values[0]
                 if venda_row['Status'] == 'Cancelada' or baixado == 0:
                     st.warning("Esta venda já foi cancelada/estornada.")
                 else:
-                    c.execute("UPDATE vendas SET status_pagamento='Cancelada', estoque_baixado=0 WHERE id=?", (venda_id_sel,))
-                    c.execute("UPDATE estoque SET quantidade = quantidade + ? WHERE produto = ?",
-                              (int(venda_row['Qtd']), venda_row['Produto']))
-                    conn.commit()
-                    st.success(f"Venda #{venda_id_sel} cancelada! {int(venda_row['Qtd'])} un. de '{venda_row['Produto']}' devolvidas ao estoque.")
+                    supabase.table("vendas").update({"status_pagamento": "Cancelada", "estoque_baixado": 0}).eq("id", int(venda_id_sel)).execute()
+                    res_prod = supabase.table("estoque").select("quantidade").eq("produto", venda_row['Produto']).execute()
+                    if res_prod.data:
+                        qtd_atual = res_prod.data[0]['quantidade']
+                        supabase.table("estoque").update({"quantidade": qtd_atual + int(venda_row['Qtd'])}).eq("produto", venda_row['Produto']).execute()
+                    st.success(f"Venda #{venda_id_sel} cancelada! Estoque devolvido.")
                     st.rerun()
 
         st.markdown("#### 📄 Gerar Recibo em PDF (Duas Vias) para esta venda")
-        venda_dict = df_vendas[df_vendas['ID'] == venda_id_sel].iloc[0].to_dict()
         venda_para_pdf = {
-            'data': venda_dict['Data'],
-            'cliente': venda_dict['Cliente'],
-            'produto': venda_dict['Produto'],
-            'qtd': venda_dict['Qtd'],
-            'valor_unit': venda_dict['V.Unit'],
-            'desconto': venda_dict['Desc'],
-            'valor_total': venda_dict['Total'],
-            'tipo_pagamento': venda_dict['Pagamento'],
-            'status_pagamento': venda_dict['Status'],
+            'data': venda_row['Data'], 'cliente': venda_row['Cliente'],
+            'produto': venda_row['Produto'], 'qtd': venda_row['Qtd'],
+            'valor_unit': venda_row['V.Unit'], 'desconto': venda_row['Desc'],
+            'valor_total': venda_row['Total'], 'tipo_pagamento': venda_row['Pagamento'],
+            'status_pagamento': venda_row['Status'],
         }
         pdf_bytes = gerar_pdf_bytes(venda_para_pdf)
         st.download_button(
@@ -302,8 +264,10 @@ elif menu == "💰 Vendas":
             file_name=f"recibo_jj_{venda_id_sel}_{datetime.date.today()}.pdf",
             mime="application/pdf"
         )
+    else:
+        st.info("Nenhuma venda registrada ainda.")
 
-# ------------------ ESTOQUE EDITÁVEL ------------------
+# ------------------ ESTOQUE ------------------
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
 
@@ -325,32 +289,21 @@ elif menu == "📦 Estoque":
         if not prod_est:
             st.warning("Informe o nome do produto.")
         else:
-            try:
-                c.execute("""INSERT INTO estoque (produto, categoria, quantidade, preco_unit, estoque_min, unidade)
-                             VALUES (?,?,?,?,?,?)
-                             ON CONFLICT(produto) DO UPDATE SET
-                             categoria=excluded.categoria,
-                             quantidade=excluded.quantidade,
-                             preco_unit=excluded.preco_unit,
-                             estoque_min=excluded.estoque_min,
-                             unidade=excluded.unidade""",
-                          (prod_est, cat_est, int(qtd_est), preco_est, int(min_est), unidade_est))
-                conn.commit()
-                st.success(f"Produto '{prod_est}' salvo/atualizado com sucesso!")
-            except Exception as e:
-                st.error(f"Erro ao salvar: {e}")
+            supabase.table("estoque").upsert({
+                "produto": prod_est, "categoria": cat_est, "quantidade": int(qtd_est),
+                "preco_unit": preco_est, "estoque_min": int(min_est), "unidade": unidade_est
+            }, on_conflict="produto").execute()
+            st.success(f"Produto '{prod_est}' salvo/atualizado com sucesso!")
 
     st.markdown("### ✏️ Editar Estoque Diretamente na Tabela")
-    df_est = pd.read_sql_query("SELECT * FROM estoque ORDER BY produto", conn)
+    res_est = supabase.table("estoque").select("*").order("produto").execute()
+    df_est = pd.DataFrame(res_est.data)
 
     if df_est.empty:
         st.info("Nenhum produto cadastrado no estoque ainda.")
     else:
         edited_df = st.data_editor(
-            df_est,
-            num_rows="dynamic",
-            use_container_width=True,
-            key="editor_estoque",
+            df_est, num_rows="dynamic", use_container_width=True, key="editor_estoque",
             column_config={
                 "id": st.column_config.NumberColumn("ID", disabled=True, format="%d"),
                 "produto": st.column_config.TextColumn("Produto"),
@@ -361,23 +314,22 @@ elif menu == "📦 Estoque":
                 "unidade": st.column_config.SelectboxColumn("Unidade", options=["Unidade", "Dúzia", "Bandeja (30)", "Kg", "Saco"]),
             }
         )
-
         if st.button("💾 Salvar Alterações no Estoque"):
-            try:
-                for idx, row in edited_df.iterrows():
-                    if pd.notna(row['id']):
-                        c.execute("""UPDATE estoque SET produto=?, categoria=?, quantidade=?, preco_unit=?, estoque_min=?, unidade=?
-                                     WHERE id=?""",
-                                  (row['produto'], row['categoria'], int(row['quantidade']), row['preco_unit'], int(row['estoque_min']), row['unidade'], int(row['id'])))
-                    else:
-                        c.execute("""INSERT INTO estoque (produto, categoria, quantidade, preco_unit, estoque_min, unidade)
-                                     VALUES (?,?,?,?,?,?)""",
-                                  (row['produto'], row['categoria'], int(row['quantidade']), row['preco_unit'], int(row['estoque_min']), row['unidade']))
-                conn.commit()
-                st.success("Alterações salvas com sucesso!")
-                st.rerun()
-            except Exception as e:
-                st.error(f"Erro ao salvar alterações: {e}")
+            for idx, row in edited_df.iterrows():
+                if pd.notna(row['id']):
+                    supabase.table("estoque").update({
+                        "produto": row['produto'], "categoria": row['categoria'],
+                        "quantidade": int(row['quantidade']), "preco_unit": row['preco_unit'],
+                        "estoque_min": int(row['estoque_min']), "unidade": row['unidade']
+                    }).eq("id", int(row['id'])).execute()
+                else:
+                    supabase.table("estoque").insert({
+                        "produto": row['produto'], "categoria": row['categoria'],
+                        "quantidade": int(row['quantidade']), "preco_unit": row['preco_unit'],
+                        "estoque_min": int(row['estoque_min']), "unidade": row['unidade']
+                    }).execute()
+            st.success("Alterações salvas com sucesso!")
+            st.rerun()
 
         baixos = df_est[df_est['quantidade'] <= df_est['estoque_min']]
         if not baixos.empty:
@@ -387,9 +339,12 @@ elif menu == "📦 Estoque":
 elif menu == "📊 Relatórios":
     st.subheader("📊 Resumo Geral e Datas de Incubação")
 
-    df_inc = pd.read_sql_query("SELECT * FROM incubacao", conn)
-    df_ven = pd.read_sql_query("SELECT * FROM vendas", conn)
-    df_est = pd.read_sql_query("SELECT * FROM estoque", conn)
+    res_inc = supabase.table("incubacao").select("*").execute()
+    res_ven = supabase.table("vendas").select("*").execute()
+    res_est = supabase.table("estoque").select("*").execute()
+    df_inc = pd.DataFrame(res_inc.data)
+    df_ven = pd.DataFrame(res_ven.data)
+    df_est = pd.DataFrame(res_est.data)
 
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Incubações", len(df_inc))
@@ -399,14 +354,11 @@ elif menu == "📊 Relatórios":
 
     st.markdown("### 🥚 Detalhamento das Incubações (Data Início x Data Final)")
     if not df_inc.empty:
-        df_inc_detalhe = pd.read_sql_query("""
-            SELECT id AS ID, ave AS Ave, qtd_ovos AS Qtd,
-                   data_inicio AS "Data Início",
-                   dias_incubacao AS "Dias Incubação",
-                   data_eclosao AS "Data Final (Eclosão)",
-                   status AS Status
-            FROM incubacao ORDER BY id DESC
-        """, conn)
-        st.dataframe(df_inc_detalhe, use_container_width=True)
+        df_inc_detalhe = df_inc.rename(columns={
+            "id": "ID", "ave": "Ave", "qtd_ovos": "Qtd",
+            "data_inicio": "Data Início", "dias_incubacao": "Dias Incubação",
+            "data_eclosao": "Data Final (Eclosão)", "status": "Status"
+        })
+        st.dataframe(df_inc_detalhe[["ID", "Ave", "Qtd", "Data Início", "Dias Incubação", "Data Final (Eclosão)", "Status"]], use_container_width=True)
     else:
         st.info("Nenhuma incubação registrada ainda.")
