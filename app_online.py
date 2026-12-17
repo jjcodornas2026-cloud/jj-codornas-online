@@ -295,7 +295,7 @@ elif menu == "🥚 Incubação":
         st.info("Nenhuma incubação cadastrada.")
 
 # ==========================================
-# ABA: VENDAS
+# ABA: VENDAS (CORRIGIDA)
 # ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
@@ -330,7 +330,7 @@ elif menu == "💰 Vendas":
             supabase.table("vendas").insert({
                 "produto": prod, "qtd": int(qtd), "valor_unit": v_unit,
                 "desconto": desc, "valor_total": total, "tipo_pagamento": tipo,
-                "status_pagamento": status, "cliente": cliente, "data": data, "estoque_baixado": 1
+                "status_pagamento": status, "cliente": cliente, "data": data
             }).execute()
             if lista_produtos:
                 supabase.table("estoque").update({"quantidade": qtd_disponivel - int(qtd)}).eq("produto", prod).execute()
@@ -355,16 +355,19 @@ elif menu == "💰 Vendas":
                     supabase.table("vendas").update({"status_pagamento":"Quitado"}).eq("id", int(vid)).execute()
                     registrar_caixa("Entrada", f"Quitação venda #{vid} ({vrow['Cliente']})", float(vrow['Total']), "Vendas")
                     st.success("Quitada!"); st.rerun()
+                else:
+                    st.info("Esta venda já está quitada.")
         with c2:
             if st.button("❌ Estornar / Cancelar"):
-                baixado = df_vendas[df_vendas['ID'] == vid]['estoque_baixado'].values[0]
-                if vrow['Status'] != 'Cancelada' and baixado == 1:
-                    supabase.table("vendas").update({"status_pagamento":"Cancelada","estoque_baixado":0}).eq("id", int(vid)).execute()
+                if vrow['Status'] != 'Cancelada':
+                    supabase.table("vendas").update({"status_pagamento":"Cancelada"}).eq("id", int(vid)).execute()
                     rp = supabase.table("estoque").select("quantidade").eq("produto", vrow['Produto']).execute()
                     if rp.data:
                         supabase.table("estoque").update({"quantidade": rp.data[0]['quantidade'] + int(vrow['Qtd'])}).eq("produto", vrow['Produto']).execute()
                     registrar_caixa("Saida", f"Estorno venda #{vid}", float(vrow['Total']), "Estorno")
                     st.success("Cancelada e estornada!"); st.rerun()
+                else:
+                    st.warning("Esta venda já foi cancelada.")
 
         if is_master:
             st.markdown("### ✏️ Editar / Excluir Venda (Master)")
