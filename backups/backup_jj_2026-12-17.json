@@ -1,0 +1,57 @@
+{
+  "data_backup": "17/12/2026 17:10:16",
+  "incubacao": [
+    {
+      "id": 1,
+      "ave": "Galinha",
+      "qtd_ovos": 30,
+      "data_inicio": "04/12/2026",
+      "dias_incubacao": 21,
+      "data_eclosao": "25/12/2026",
+      "status": "Incubando"
+    }
+  ],
+  "vendas": [
+    {
+      "id": 1,
+      "produto": "Ovos de Galinha",
+      "qtd": 30,
+      "valor_unit": 1,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Quitado",
+      "cliente": "Cida Marques",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    }
+  ],
+  "estoque": [],
+  "caixa": [],
+  "configuracoes": [
+    {
+      "chave": "saldo_inicial",
+      "valor": "1244.81"
+    }
+  ],
+  "usuarios": [
+    {
+      "id": 1,
+      "user_nome": "admin",
+      "senha": "1234",
+      "tipo": "Master"
+    },
+    {
+      "id": 5,
+      "user_nome": "julio",
+      "senha": "4052",
+      "tipo": "Master"
+    },
+    {
+      "id": 6,
+      "user_nome": "julcelio",
+      "senha": "1304",
+      "tipo": "Master"
+    }
+  ]
+}
