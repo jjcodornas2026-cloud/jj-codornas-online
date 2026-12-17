@@ -409,7 +409,7 @@ elif menu == "📊 Relatórios":
         st.info("Nenhuma incubação registrada.")
 
 # ==========================================
-# ABA: USUÁRIOS (SÓ MASTER)
+# ABA: USUÁRIOS (SÓ MASTER) - CORRIGIDA
 # ==========================================
 elif menu == "👥 Usuários":
     st.subheader("👥 Gerenciar Usuários")
@@ -417,28 +417,37 @@ elif menu == "👥 Usuários":
         st.warning("Apenas usuários Master podem gerenciar usuários.")
     else:
         col_u1, col_u2, col_u3 = st.columns(3)
-        with col_u1: novo_u = st.text_input("Novo Usuário")
-        with col_u2: nova_s = st.text_input("Senha", type="password")
-        with col_u3: novo_t = st.selectbox("Tipo", ["Comum", "Master"])
+        with col_u1: novo_u = st.text_input("Novo Usuário", key="novo_user_input")
+        with col_u2: nova_s = st.text_input("Senha", type="password", key="nova_senha_input")
+        with col_u3: novo_t = st.selectbox("Tipo", ["Comum", "Master"], key="novo_tipo_input")
 
-        if st.button("Cadastrar Usuário"):
-            if novo_u and nova_s:
-                try:
-                    supabase.table("usuarios").insert({"user_nome": novo_u, "senha": nova_s, "tipo": novo_t}).execute()
-                    st.success("Usuário cadastrado!")
+        if st.button("Cadastrar Usuário", key="btn_cad_user"):
+            if not novo_u or not nova_s:
+                st.warning("Preencha usuário e senha.")
+            else:
+                # Verifica se já existe antes de tentar cadastrar
+                existe = supabase.table("usuarios").select("id").eq("user_nome", novo_u).execute()
+                if existe.data:
+                    st.warning(f"O usuário '{novo_u}' já está cadastrado.")
+                else:
+                    supabase.table("usuarios").insert({
+                        "user_nome": novo_u, "senha": nova_s, "tipo": novo_t
+                    }).execute()
+                    st.success(f"Usuário '{novo_u}' cadastrado com sucesso!")
                     st.rerun()
-                except:
-                    st.error("Usuário já existe.")
 
         res_u = supabase.table("usuarios").select("*").order("id").execute()
         df_u = pd.DataFrame(res_u.data)
         if not df_u.empty:
             st.dataframe(df_u.rename(columns={"id":"ID","user_nome":"Usuário","tipo":"Tipo"})[["ID","Usuário","Tipo"]], use_container_width=True)
-            uid_del = st.selectbox("Excluir usuário ID:", df_u['id'].tolist())
-            if st.button("Excluir Usuário"):
-                if uid_del != 1: # não deixa excluir admin padrão
+
+            # Lista apenas usuários que não sejam o admin principal para exclusão
+            ids_excluir = df_u[df_u['user_nome'] != 'admin']['id'].tolist()
+            if ids_excluir:
+                uid_del = st.selectbox("Excluir usuário ID:", ids_excluir, key="sel_del_user")
+                if st.button("Excluir Usuário", key="btn_del_user"):
                     supabase.table("usuarios").delete().eq("id", int(uid_del)).execute()
                     st.success("Excluído!")
                     st.rerun()
-                else:
-                    st.warning("Não é possível excluir o admin principal.")
+            else:
+                st.info("Apenas o administrador principal está cadastrado.")
