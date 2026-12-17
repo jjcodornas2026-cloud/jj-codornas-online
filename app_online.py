@@ -184,7 +184,7 @@ def restaurar_backup_json(arquivo_json):
     return True
 
 # ==========================================
-# ABA: DASHBOARD
+# ABA: DASHBOARD (CORRIGIDO)
 # ==========================================
 if menu == "📊 Dashboard":
     st.subheader("📊 Painel Geral - Resumo do Sistema")
@@ -201,13 +201,17 @@ if menu == "📊 Dashboard":
     df_cx_f  = filtrar_por_data(df_cx, "data", filtro, data_ref)
     df_inc_f = filtrar_por_data(df_inc, "data_inicio", filtro, data_ref)
 
+    # Vendas válidas (não canceladas)
+    df_ven_validas = df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada'] if not df_ven_f.empty else pd.DataFrame()
+
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
     sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
     saldo_atual = saldo_ini + ent - sai
 
     total_ovos = int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0
     inc_ativas = int((df_inc_f['status'] == 'Incubando').sum()) if not df_inc_f.empty else 0
-    total_vendido = float(df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada']['valor_total'].sum()) if not df_ven_f.empty else 0.0
+    total_vendido = float(df_ven_validas['valor_total'].sum()) if not df_ven_validas.empty else 0.0
+    qtd_vendas_validas = len(df_ven_validas)
     total_estoque = int(df_est['quantidade'].sum()) if not df_est.empty else 0
 
     st.caption(f"Período selecionado: **{filtro}** — Referência: **{data_ref.strftime('%d/%m/%Y')}**")
@@ -222,7 +226,7 @@ if menu == "📊 Dashboard":
     c5.metric("📦 Itens em Estoque", total_estoque)
     c6.metric("💰 Entradas Caixa", f"R$ {ent:.2f}")
     c7.metric("📉 Saídas Caixa", f"R$ {sai:.2f}")
-    c8.metric("🧾 Total de Vendas", len(df_ven_f))
+    c8.metric("🧾 Total de Vendas", qtd_vendas_validas)
 
     st.markdown("### 📈 Visão Geral (Vendas x Entradas Caixa x Ovos)")
     graf_data = pd.DataFrame({
@@ -232,9 +236,9 @@ if menu == "📊 Dashboard":
     st.bar_chart(graf_data)
 
     st.markdown("### 🕒 Últimas Atividades do Período")
-    if not df_ven_f.empty:
+    if not df_ven_validas.empty:
         st.write("**Últimas Vendas:**")
-        st.dataframe(df_ven_f[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
+        st.dataframe(df_ven_validas[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
     if not df_inc_f.empty:
         st.write("**Últimas Incubações:**")
         st.dataframe(df_inc_f[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
@@ -298,7 +302,7 @@ elif menu == "🥚 Incubação":
         st.info("Nenhuma incubação cadastrada.")
 
 # ==========================================
-# ABA: VENDAS (MANTIDA + CANCELADAS OCULTAS)
+# ABA: VENDAS
 # ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
@@ -395,7 +399,7 @@ elif menu == "💰 Vendas":
             st.info("Nenhuma venda ativa no momento.")
 
 # ==========================================
-# ABA: ESTOQUE (MANTIDO COM VALORES E EDIÇÃO)
+# ABA: ESTOQUE (CORRIGIDO SEM UPSERT)
 # ==========================================
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
@@ -408,12 +412,29 @@ elif menu == "📦 Estoque":
     unidade_est = st.selectbox("Unidade", ["Unidade","Dúzia","Bandeja (30)","Kg","Saco"])
 
     if st.button("Adicionar ou Atualizar Produto"):
-        if prod_est:
-            supabase.table("estoque").upsert({
-                "produto": prod_est, "categoria": cat_est, "quantidade": int(qtd_est),
-                "preco_unit": preco_est, "estoque_min": int(min_est), "unidade": unidade_est
-            }, on_conflict="produto").execute()
-            st.success("Salvo!")
+        if not prod_est:
+            st.warning("Digite o nome do produto.")
+        else:
+            try:
+                # Verifica se já existe para atualizar ou inserir
+                existe = supabase.table("estoque").select("id").eq("produto", prod_est).execute()
+                if existe.data:
+                    supabase.table("estoque").update({
+                        "categoria": cat_est, "quantidade": int(qtd_est),
+                        "preco_unit": preco_est, "estoque_min": int(min_est),
+                        "unidade": unidade_est
+                    }).eq("produto", prod_est).execute()
+                    st.success(f"Produto '{prod_est}' atualizado com sucesso!")
+                else:
+                    supabase.table("estoque").insert({
+                        "produto": prod_est, "categoria": cat_est, "quantidade": int(qtd_est),
+                        "preco_unit": preco_est, "estoque_min": int(min_est),
+                        "unidade": unidade_est
+                    }).execute()
+                    st.success(f"Produto '{prod_est}' cadastrado com sucesso!")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Erro ao salvar produto: {e}")
 
     st.markdown("### ✏️ Editar Estoque na Tabela")
     res_est = supabase.table("estoque").select("*").order("produto").execute()
@@ -517,7 +538,7 @@ elif menu == "💵 Caixa / Financeiro":
         st.info("Nenhuma movimentação registrada.")
 
 # ==========================================
-# ABA: RELATÓRIOS COMPLETOS (INCLUI CANCELADAS)
+# ABA: RELATÓRIOS COMPLETOS
 # ==========================================
 elif menu == "📋 Relatórios Completos":
     st.subheader("📋 Relatório Geral de Cadastros")
@@ -537,7 +558,7 @@ elif menu == "📋 Relatórios Completos":
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Incubações", len(df_inc_f))
     c2.metric("Ovos Incubados", int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0)
-    c3.metric("Total Vendido (R$)", f"{df_ven_f['valor_total'].sum():.2f}" if not df_ven_f.empty else "0.00")
+    c3.metric("Total Vendido (R$)", f"{df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada']['valor_total'].sum():.2f}" if not df_ven_f.empty else "0.00")
     c4.metric("Itens em Estoque", int(df_est['quantidade'].sum()) if not df_est.empty else 0)
 
     st.markdown("### 🥚 1. Incubações (Data Início x Eclosão)")
@@ -546,7 +567,7 @@ elif menu == "📋 Relatórios Completos":
         st.dataframe(df_i[["ID","Ave","Qtd","Data Início","Dias","Data Final (Eclosão)","Status"]], use_container_width=True)
     else: st.info("Nenhuma incubação no período selecionado.")
 
-    st.markdown("### 💰 2. Vendas Realizadas (Incluindo Canceladas)")
+    st.markdown("### 💰 2. Vendas Realizadas")
     if not df_ven_f.empty:
         df_v = df_ven_f.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
         st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
