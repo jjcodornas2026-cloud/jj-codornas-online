@@ -4,6 +4,7 @@ import pandas as pd
 from fpdf import FPDF
 from supabase import create_client
 import urllib.parse
+import json
 
 # ==========================================
 # CONEXÃO COM SUPABASE
@@ -89,7 +90,7 @@ st.markdown(f'<div class="subtitulo-jj">Olá, {usuario_logado} ({tipo_usuario}) 
 menu = st.sidebar.selectbox("🌾 Menu", [
     "📊 Dashboard", "🥚 Incubação", "💰 Vendas",
     "📦 Estoque", "💵 Caixa / Financeiro",
-    "📋 Relatórios Completos", "👥 Usuários"
+    "📋 Relatórios Completos", "💾 Backup", "👥 Usuários"
 ])
 
 if st.sidebar.button("🚪 Sair"):
@@ -159,6 +160,26 @@ def controle_periodo(key_prefix):
     except ValueError: data_ref = datetime.date(int(ano), int(mes), 28)
     return filtro, data_ref
 
+def gerar_backup_json():
+    tabelas = ["incubacao", "vendas", "estoque", "caixa", "configuracoes", "usuarios"]
+    backup = {"data_backup": datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
+    for t in tabelas:
+        res = supabase.table(t).select("*").execute()
+        backup[t] = res.data
+    return json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
+
+def restaurar_backup_json(arquivo_json):
+    dados = json.loads(arquivo_json.read().decode("utf-8"))
+    tabelas = ["incubacao", "vendas", "estoque", "caixa", "configuracoes", "usuarios"]
+    for t in tabelas:
+        if t in dados and isinstance(dados[t], list):
+            if t != "configuracoes":
+                supabase.table(t).delete().neq("id", 0).execute()
+            for item in dados[t]:
+                item.pop("id", None)
+                supabase.table(t).insert(item).execute()
+    return True
+
 # ==========================================
 # ABA: DASHBOARD
 # ==========================================
@@ -216,7 +237,7 @@ if menu == "📊 Dashboard":
         st.dataframe(df_inc_f[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
 
 # ==========================================
-# ABA: INCUBAÇÃO (+ EDITAR/EXCLUIR MASTER)
+# ABA: INCUBAÇÃO
 # ==========================================
 elif menu == "🥚 Incubação":
     st.subheader("Cadastrar Incubação")
@@ -274,7 +295,7 @@ elif menu == "🥚 Incubação":
         st.info("Nenhuma incubação cadastrada.")
 
 # ==========================================
-# ABA: VENDAS (+ EDITAR/EXCLUIR MASTER)
+# ABA: VENDAS
 # ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
@@ -422,7 +443,7 @@ elif menu == "📦 Estoque":
         st.info("Nenhum produto no estoque.")
 
 # ==========================================
-# ABA: CAIXA / FINANCEIRO (+ EDITAR/EXCLUIR MASTER)
+# ABA: CAIXA / FINANCEIRO
 # ==========================================
 elif menu == "💵 Caixa / Financeiro":
     st.subheader("💵 Controle de Caixa e Financeiro")
@@ -488,7 +509,7 @@ elif menu == "💵 Caixa / Financeiro":
         st.info("Nenhuma movimentação registrada.")
 
 # ==========================================
-# ABA: RELATÓRIOS COMPLETOS (SEM USUÁRIOS + FILTRO)
+# ABA: RELATÓRIOS COMPLETOS
 # ==========================================
 elif menu == "📋 Relatórios Completos":
     st.subheader("📋 Relatório Geral de Cadastros")
@@ -532,6 +553,36 @@ elif menu == "📋 Relatórios Completos":
         df_c = df_cx_f.rename(columns={"id":"ID","tipo":"Tipo","descricao":"Descrição","valor":"Valor (R$)","data":"Data","origem":"Origem"})
         st.dataframe(df_c, use_container_width=True)
     else: st.info("Nenhuma movimentação no período selecionado.")
+
+# ==========================================
+# ABA: BACKUP E RESTAURAÇÃO
+# ==========================================
+elif menu == "💾 Backup":
+    st.subheader("💾 Backup Geral e Restauração")
+    if not is_master:
+        st.warning("Apenas usuários Master podem realizar backup/restauração.")
+    else:
+        st.markdown("### 📥 Baixar Backup Geral (Todos os Cadastros)")
+        backup_bytes = gerar_backup_json()
+        st.download_button(
+            label="⬇️ Baixar Backup Completo (.json)",
+            data=backup_bytes,
+            file_name=f"backup_jj_codornas_{datetime.date.today()}.json",
+            mime="application/json"
+        )
+
+        st.markdown("---")
+        st.markdown("### 📤 Restaurar Backup")
+        st.caption("⚠️ Atenção: A restauração substituirá os dados atuais das tabelas pelos dados do arquivo.")
+        arquivo_backup = st.file_uploader("Selecione o arquivo de backup (.json)", type=["json"])
+        if arquivo_backup is not None:
+            if st.button("♻️ Restaurar Backup Agora"):
+                try:
+                    restaurar_backup_json(arquivo_backup)
+                    st.success("Backup restaurado com sucesso! Recarregue a página.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Erro ao restaurar backup: {e}")
 
 # ==========================================
 # ABA: USUÁRIOS (SÓ MASTER)
