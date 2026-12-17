@@ -1,0 +1,42 @@
+name: Backup Automatico JJ Codornas
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install requests
+
+      - name: Executar backup do Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python backup_supabase.py
+
+      - name: Salvar backup como artefato (retencao 30 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-jj-codornas
+          path: backups/
+          retention-days: 30
+
+      - name: Commit do backup no repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add backups/
+          git commit -m "Backup automatico $(date +'%Y-%m-%d')" || echo "Sem alteracoes"
+          git push
