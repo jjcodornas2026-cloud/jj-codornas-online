@@ -101,11 +101,18 @@ if st.sidebar.button("🚪 Sair"):
 # FUNÇÕES AUXILIARES
 # ==========================================
 def registrar_caixa(tipo, descricao, valor, origem="Sistema"):
-    data = datetime.date.today().strftime("%d/%m/%Y")
-    supabase.table("caixa").insert({
-        "tipo": tipo, "descricao": descricao, "valor": valor,
-        "data": data, "origem": origem
-    }).execute()
+    """Registra movimentação no caixa com segurança (não quebra a venda se o caixa falhar)."""
+    try:
+        data = datetime.date.today().strftime("%d/%m/%Y")
+        supabase.table("caixa").insert({
+            "tipo": str(tipo),
+            "descricao": str(descricao),
+            "valor": float(valor),
+            "data": data,
+            "origem": str(origem)
+        }).execute()
+    except Exception as e:
+        print(f"Aviso: não foi possível registrar no caixa -> {e}")
 
 def gerar_pdf_bytes(venda):
     pdf = FPDF(); pdf.add_page()
@@ -295,7 +302,7 @@ elif menu == "🥚 Incubação":
         st.info("Nenhuma incubação cadastrada.")
 
 # ==========================================
-# ABA: VENDAS (CORRIGIDA)
+# ABA: VENDAS
 # ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
@@ -600,7 +607,7 @@ elif menu == "👥 Usuários":
         with col_u2: nova_s = st.text_input("Senha", type="password", key="nova_senha_input")
         with col_u3: novo_t = st.selectbox("Tipo", ["Comum", "Master"], key="novo_tipo_input")
         if st.button("Cadastrar Usuário", key="btn_cad_user"):
-            if not novo_u or not nova_s: st.warning("Preencha usuário e senha.")
+            if not novo_u or not novo_s: st.warning("Preencha usuário e senha.")
             else:
                 existe = supabase.table("usuarios").select("id").eq("user_nome", novo_u).execute()
                 if existe.data: st.warning(f"O usuário '{novo_u}' já está cadastrado.")
