@@ -88,10 +88,15 @@ tipo_usuario = st.session_state["tipo"]
 st.markdown('<div class="titulo-jj">🐦 JJ CODORNAS</div>', unsafe_allow_html=True)
 st.markdown(f'<div class="subtitulo-jj">Olá, {usuario_logado} ({tipo_usuario}) — Do Sítio para sua Mesa!</div>', unsafe_allow_html=True)
 
-# Menu lateral
+# Menu lateral com Dashboard em primeiro
 menu = st.sidebar.selectbox("🌾 Menu", [
-    "🥚 Incubação", "💰 Vendas", "📦 Estoque",
-    "💵 Caixa / Financeiro", "📊 Relatórios", "👥 Usuários"
+    "📊 Dashboard",
+    "🥚 Incubação",
+    "💰 Vendas",
+    "📦 Estoque",
+    "💵 Caixa / Financeiro",
+    "📋 Relatórios Completos",
+    "👥 Usuários"
 ])
 
 if st.sidebar.button("🚪 Sair"):
@@ -139,16 +144,68 @@ def gerar_pdf_bytes(venda):
 
     escrever_via("VIA DO CLIENTE")
     pdf.ln(10)
-    # Linha divisória simples entre as vias (compatível com fpdf 1.7.2)
     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
     pdf.ln(10)
     escrever_via("VIA DO ESTABELECIMENTO")
     return bytes(pdf.output(dest='S').encode('latin-1'))
 
 # ==========================================
+# ABA: DASHBOARD (NOVO)
+# ==========================================
+if menu == "📊 Dashboard":
+    st.subheader("📊 Painel Geral - Resumo do Sistema")
+
+    # Busca dados para o resumo
+    df_inc = pd.DataFrame(supabase.table("incubacao").select("*").execute().data)
+    df_ven = pd.DataFrame(supabase.table("vendas").select("*").execute().data)
+    df_est = pd.DataFrame(supabase.table("estoque").select("*").execute().data)
+    df_cx  = pd.DataFrame(supabase.table("caixa").select("*").execute().data)
+    res_cfg = supabase.table("configuracoes").select("*").eq("chave", "saldo_inicial").execute()
+    saldo_ini = float(res_cfg.data[0]["valor"]) if res_cfg.data else 0.0
+
+    ent = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
+    sai = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
+    saldo_atual = saldo_ini + ent - sai
+
+    total_ovos = int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0
+    inc_ativas = int((df_inc['status'] == 'Incubando').sum()) if not df_inc.empty else 0
+    total_vendido = float(df_ven[df_ven['status_pagamento'] != 'Cancelada']['valor_total'].sum()) if not df_ven.empty else 0.0
+    total_estoque = int(df_est['quantidade'].sum()) if not df_est.empty else 0
+
+    # Cartões de Resumo
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("💰 Saldo em Caixa", f"R$ {saldo_atual:.2f}")
+    c2.metric("🛒 Total Vendido", f"R$ {total_vendido:.2f}")
+    c3.metric("🥚 Incubações Ativas", inc_ativas)
+    c4.metric("🐣 Ovos Incubados", total_ovos)
+
+    c5, c6, c7, c8 = st.columns(4)
+    c5.metric("📦 Itens em Estoque", total_estoque)
+    c6.metric("💰 Entradas Caixa", f"R$ {ent:.2f}")
+    c7.metric("📉 Saídas Caixa", f"R$ {sai:.2f}")
+    c8.metric("🧾 Total de Vendas", len(df_ven))
+
+    # Gráfico simples de barras comparativo
+    st.markdown("### 📈 Visão Geral (Vendas x Entradas Caixa x Ovos)")
+    graf_data = pd.DataFrame({
+        "Categoria": ["Vendas (R$)", "Entradas Caixa (R$)", "Ovos Incubados"],
+        "Valor": [total_vendido, ent, total_ovos]
+    }).set_index("Categoria")
+    st.bar_chart(graf_data)
+
+    # Últimos registros
+    st.markdown("### 🕒 Últimas Atividades")
+    if not df_ven.empty:
+        st.write("**Últimas Vendas:**")
+        st.dataframe(df_ven[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
+    if not df_inc.empty:
+        st.write("**Últimas Incubações:**")
+        st.dataframe(df_inc[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
+
+# ==========================================
 # ABA: INCUBAÇÃO
 # ==========================================
-if menu == "🥚 Incubação":
+elif menu == "🥚 Incubação":
     st.subheader("Cadastrar Incubação")
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -333,7 +390,6 @@ elif menu == "📦 Estoque":
 elif menu == "💵 Caixa / Financeiro":
     st.subheader("💵 Controle de Caixa e Financeiro")
 
-    # Saldo Inicial (Configuração)
     res_cfg = supabase.table("configuracoes").select("*").eq("chave", "saldo_inicial").execute()
     saldo_inicial_atual = float(res_cfg.data[0]["valor"]) if res_cfg.data else 0.0
 
@@ -344,14 +400,12 @@ elif menu == "💵 Caixa / Financeiro":
         st.write("")
         st.write("")
         if st.button("Atualizar Saldo Inicial"):
-            # Atualiza se já existir; caso contrário, insere (evita erro de upsert)
             res_upd = supabase.table("configuracoes").update({"valor": str(novo_saldo_ini)}).eq("chave", "saldo_inicial").execute()
             if not res_upd.data:
                 supabase.table("configuracoes").insert({"chave": "saldo_inicial", "valor": str(novo_saldo_ini)}).execute()
             st.success("Saldo inicial atualizado!")
             st.rerun()
 
-    # Lançamento Manual (Entrada / Saída)
     st.markdown("### ➕ Novo Lançamento Manual")
     col_l1, col_l2, col_l3, col_l4 = st.columns([1, 2, 1, 1])
     with col_l1: tipo_mov = st.selectbox("Tipo", ["Entrada", "Saida"])
@@ -366,7 +420,6 @@ elif menu == "💵 Caixa / Financeiro":
                 st.success("Lançamento registrado!")
                 st.rerun()
 
-    # Cálculo do Saldo Atual
     res_cx = supabase.table("caixa").select("*").order("id", desc=True).execute()
     df_cx = pd.DataFrame(res_cx.data)
     total_entradas = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
@@ -387,32 +440,69 @@ elif menu == "💵 Caixa / Financeiro":
         st.info("Nenhuma movimentação registrada.")
 
 # ==========================================
-# ABA: RELATÓRIOS
+# ABA: RELATÓRIOS COMPLETOS
 # ==========================================
-elif menu == "📊 Relatórios":
-    st.subheader("📊 Resumo Geral")
+elif menu == "📋 Relatórios Completos":
+    st.subheader("📋 Relatório Geral de Todos os Cadastros")
+
     res_inc = supabase.table("incubacao").select("*").execute()
     res_ven = supabase.table("vendas").select("*").execute()
     res_est = supabase.table("estoque").select("*").execute()
+    res_cx  = supabase.table("caixa").select("*").execute()
+    res_usr = supabase.table("usuarios").select("id, user_nome, tipo").execute()
+
     df_inc = pd.DataFrame(res_inc.data)
     df_ven = pd.DataFrame(res_ven.data)
     df_est = pd.DataFrame(res_est.data)
+    df_cx  = pd.DataFrame(res_cx.data)
+    df_usr = pd.DataFrame(res_usr.data)
 
+    # Resumo em cartões
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Incubações", len(df_inc))
     c2.metric("Ovos Incubados", int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0)
     c3.metric("Total Vendido (R$)", f"{df_ven['valor_total'].sum():.2f}" if not df_ven.empty else "0.00")
     c4.metric("Itens em Estoque", int(df_est['quantidade'].sum()) if not df_est.empty else 0)
 
-    st.markdown("### 🥚 Detalhamento das Incubações")
+    # 1. Incubações
+    st.markdown("### 🥚 1. Incubações (Data Início x Eclosão)")
     if not df_inc.empty:
         df_i = df_inc.rename(columns={"id":"ID","ave":"Ave","qtd_ovos":"Qtd","data_inicio":"Data Início","dias_incubacao":"Dias","data_eclosao":"Data Final (Eclosão)","status":"Status"})
         st.dataframe(df_i[["ID","Ave","Qtd","Data Início","Dias","Data Final (Eclosão)","Status"]], use_container_width=True)
     else:
-        st.info("Nenhuma incubação registrada.")
+        st.info("Nenhuma incubação cadastrada.")
+
+    # 2. Vendas
+    st.markdown("### 💰 2. Vendas Realizadas")
+    if not df_ven.empty:
+        df_v = df_ven.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
+        st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
+    else:
+        st.info("Nenhuma venda registrada.")
+
+    # 3. Estoque
+    st.markdown("### 📦 3. Estoque de Mercadorias")
+    if not df_est.empty:
+        st.dataframe(df_est, use_container_width=True)
+    else:
+        st.info("Nenhum item em estoque.")
+
+    # 4. Caixa / Financeiro
+    st.markdown("### 💵 4. Movimentações do Caixa")
+    if not df_cx.empty:
+        df_c = df_cx.rename(columns={"id":"ID","tipo":"Tipo","descricao":"Descrição","valor":"Valor (R$)","data":"Data","origem":"Origem"})
+        st.dataframe(df_c, use_container_width=True)
+    else:
+        st.info("Nenhuma movimentação no caixa.")
+
+    # 5. Usuários
+    st.markdown("### 👥 5. Usuários Cadastrados")
+    if not df_usr.empty:
+        df_u = df_usr.rename(columns={"id":"ID","user_nome":"Usuário","tipo":"Tipo"})
+        st.dataframe(df_u, use_container_width=True)
 
 # ==========================================
-# ABA: USUÁRIOS (SÓ MASTER) - CORRIGIDA
+# ABA: USUÁRIOS (SÓ MASTER)
 # ==========================================
 elif menu == "👥 Usuários":
     st.subheader("👥 Gerenciar Usuários")
@@ -428,7 +518,6 @@ elif menu == "👥 Usuários":
             if not novo_u or not nova_s:
                 st.warning("Preencha usuário e senha.")
             else:
-                # Verifica se já existe antes de tentar cadastrar
                 existe = supabase.table("usuarios").select("id").eq("user_nome", novo_u).execute()
                 if existe.data:
                     st.warning(f"O usuário '{novo_u}' já está cadastrado.")
@@ -444,7 +533,6 @@ elif menu == "👥 Usuários":
         if not df_u.empty:
             st.dataframe(df_u.rename(columns={"id":"ID","user_nome":"Usuário","tipo":"Tipo"})[["ID","Usuário","Tipo"]], use_container_width=True)
 
-            # Lista apenas usuários que não sejam o admin principal para exclusão
             ids_excluir = df_u[df_u['user_nome'] != 'admin']['id'].tolist()
             if ids_excluir:
                 uid_del = st.selectbox("Excluir usuário ID:", ids_excluir, key="sel_del_user")
