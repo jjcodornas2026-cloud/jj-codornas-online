@@ -139,7 +139,7 @@ def gerar_pdf_bytes(venda):
 
     escrever_via("VIA DO CLIENTE")
     pdf.ln(10)
-    pdf.set_dash_pattern(dash=2, gap=2)
+    # Linha divisória simples entre as vias (compatível com fpdf 1.7.2)
     pdf.line(10, pdf.get_y(), 200, pdf.get_y())
     pdf.ln(10)
     escrever_via("VIA DO ESTABELECIMENTO")
@@ -344,7 +344,10 @@ elif menu == "💵 Caixa / Financeiro":
         st.write("")
         st.write("")
         if st.button("Atualizar Saldo Inicial"):
-            supabase.table("configuracoes").upsert({"chave": "saldo_inicial", "valor": str(novo_saldo_ini)}).execute()
+            # Atualiza se já existir; caso contrário, insere (evita erro de upsert)
+            res_upd = supabase.table("configuracoes").update({"valor": str(novo_saldo_ini)}).eq("chave", "saldo_inicial").execute()
+            if not res_upd.data:
+                supabase.table("configuracoes").insert({"chave": "saldo_inicial", "valor": str(novo_saldo_ini)}).execute()
             st.success("Saldo inicial atualizado!")
             st.rerun()
 
