@@ -184,7 +184,7 @@ def restaurar_backup_json(arquivo_json):
     return True
 
 # ==========================================
-# ABA: DASHBOARD (CORRIGIDO)
+# ABA: DASHBOARD
 # ==========================================
 if menu == "📊 Dashboard":
     st.subheader("📊 Painel Geral - Resumo do Sistema")
@@ -201,7 +201,6 @@ if menu == "📊 Dashboard":
     df_cx_f  = filtrar_por_data(df_cx, "data", filtro, data_ref)
     df_inc_f = filtrar_por_data(df_inc, "data_inicio", filtro, data_ref)
 
-    # Vendas válidas (não canceladas)
     df_ven_validas = df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada'] if not df_ven_f.empty else pd.DataFrame()
 
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
@@ -399,42 +398,50 @@ elif menu == "💰 Vendas":
             st.info("Nenhuma venda ativa no momento.")
 
 # ==========================================
-# ABA: ESTOQUE (CORRIGIDO SEM UPSERT)
+# ABA: ESTOQUE (CORRIGIDO COM FEEDBACK VISÍVEL)
 # ==========================================
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
     col1, col2, col3, col4, col5 = st.columns(5)
     with col1: prod_est = st.text_input("Produto", key="est_prod")
-    with col2: cat_est = st.selectbox("Categoria", ["Ovos","Ração","Insumos","Aves","Outros"])
-    with col3: qtd_est = st.number_input("Quantidade", min_value=0, step=1, format="%d")
-    with col4: preco_est = st.number_input("Preço Unit (R$)", min_value=0.0, step=0.5)
-    with col5: min_est = st.number_input("Estoque Mín.", min_value=0, step=1, format="%d")
-    unidade_est = st.selectbox("Unidade", ["Unidade","Dúzia","Bandeja (30)","Kg","Saco"])
+    with col2: cat_est = st.selectbox("Categoria", ["Ovos","Ração","Insumos","Aves","Outros"], key="est_cat")
+    with col3: qtd_est = st.number_input("Quantidade", min_value=0, step=1, format="%d", key="est_qtd")
+    with col4: preco_est = st.number_input("Preço Unit (R$)", min_value=0.0, step=0.5, key="est_preco")
+    with col5: min_est = st.number_input("Estoque Mín.", min_value=0, step=1, format="%d", key="est_min")
+    unidade_est = st.selectbox("Unidade", ["Unidade","Dúzia","Bandeja (30)","Kg","Saco"], key="est_unid")
 
-    if st.button("Adicionar ou Atualizar Produto"):
-        if not prod_est:
-            st.warning("Digite o nome do produto.")
+    if st.button("Adicionar ou Atualizar Produto", key="btn_salvar_prod"):
+        if not prod_est.strip():
+            st.warning("⚠️ Digite o nome do produto antes de salvar.")
         else:
             try:
-                # Verifica se já existe para atualizar ou inserir
-                existe = supabase.table("estoque").select("id").eq("produto", prod_est).execute()
-                if existe.data:
-                    supabase.table("estoque").update({
-                        "categoria": cat_est, "quantidade": int(qtd_est),
-                        "preco_unit": preco_est, "estoque_min": int(min_est),
-                        "unidade": unidade_est
-                    }).eq("produto", prod_est).execute()
-                    st.success(f"Produto '{prod_est}' atualizado com sucesso!")
-                else:
-                    supabase.table("estoque").insert({
-                        "produto": prod_est, "categoria": cat_est, "quantidade": int(qtd_est),
-                        "preco_unit": preco_est, "estoque_min": int(min_est),
-                        "unidade": unidade_est
-                    }).execute()
-                    st.success(f"Produto '{prod_est}' cadastrado com sucesso!")
-                st.rerun()
+                supabase.table("estoque").insert({
+                    "produto": prod_est.strip(),
+                    "categoria": cat_est,
+                    "quantidade": int(qtd_est),
+                    "preco_unit": float(preco_est),
+                    "estoque_min": int(min_est),
+                    "unidade": unidade_est
+                }).execute()
+                st.success(f"✅ Produto '{prod_est}' cadastrado com sucesso!")
             except Exception as e:
-                st.error(f"Erro ao salvar produto: {e}")
+                if "duplicate" in str(e).lower() or "unique" in str(e).lower():
+                    try:
+                        supabase.table("estoque").update({
+                            "categoria": cat_est,
+                            "quantidade": int(qtd_est),
+                            "preco_unit": float(preco_est),
+                            "estoque_min": int(min_est),
+                            "unidade": unidade_est
+                        }).eq("produto", prod_est.strip()).execute()
+                        st.success(f"✅ Produto '{prod_est}' atualizado com sucesso!")
+                    except Exception as e2:
+                        st.error(f"❌ Erro ao atualizar: {e2}")
+                else:
+                    st.error(f"❌ Erro ao cadastrar produto: {e}")
+
+    if st.button("🔄 Atualizar Lista", key="btn_atualizar_est"):
+        st.rerun()
 
     st.markdown("### ✏️ Editar Estoque na Tabela")
     res_est = supabase.table("estoque").select("*").order("produto").execute()
@@ -447,27 +454,29 @@ elif menu == "📦 Estoque":
                 "preco_unit": st.column_config.NumberColumn("Preço Unit (R$)", format="R$ %.2f"),
                 "estoque_min": st.column_config.NumberColumn("Estoque Mín.", min_value=0, step=1, format="%d"),
             })
-        if st.button("💾 Salvar Alterações"):
+        if st.button("💾 Salvar Alterações", key="btn_salvar_tab"):
             for _, row in edited_df.iterrows():
                 if pd.notna(row['id']):
                     supabase.table("estoque").update({
                         "produto": row['produto'], "categoria": row['categoria'],
-                        "quantidade": int(row['quantidade']), "preco_unit": row['preco_unit'],
+                        "quantidade": int(row['quantidade']), "preco_unit": float(row['preco_unit']),
                         "estoque_min": int(row['estoque_min']), "unidade": row['unidade']
                     }).eq("id", int(row['id'])).execute()
                 else:
                     supabase.table("estoque").insert({
                         "produto": row['produto'], "categoria": row['categoria'],
-                        "quantidade": int(row['quantidade']), "preco_unit": row['preco_unit'],
+                        "quantidade": int(row['quantidade']), "preco_unit": float(row['preco_unit']),
                         "estoque_min": int(row['estoque_min']), "unidade": row['unidade']
                     }).execute()
-            st.success("Alterações salvas!"); st.rerun()
+            st.success("✅ Alterações salvas!")
+            st.rerun()
         if is_master:
             st.markdown("### 🗑️ Excluir Produto do Estoque (Master)")
             pid_del = st.selectbox("ID do Produto:", df_est['id'].tolist(), key="sel_del_prod")
-            if st.button("Excluir Produto"):
+            if st.button("Excluir Produto", key="btn_del_prod"):
                 supabase.table("estoque").delete().eq("id", int(pid_del)).execute()
-                st.success("Produto excluído!"); st.rerun()
+                st.success("✅ Produto excluído!")
+                st.rerun()
     else:
         st.info("Nenhum produto no estoque.")
 
