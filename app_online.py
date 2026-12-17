@@ -101,18 +101,14 @@ if st.sidebar.button("🚪 Sair"):
 # FUNÇÕES AUXILIARES
 # ==========================================
 def registrar_caixa(tipo, descricao, valor, origem="Sistema"):
-    """Registra movimentação no caixa com segurança (não quebra a venda se o caixa falhar)."""
     try:
         data = datetime.date.today().strftime("%d/%m/%Y")
         supabase.table("caixa").insert({
-            "tipo": str(tipo),
-            "descricao": str(descricao),
-            "valor": float(valor),
-            "data": data,
-            "origem": str(origem)
+            "tipo": str(tipo), "descricao": str(descricao),
+            "valor": float(valor), "data": data, "origem": str(origem)
         }).execute()
-    except Exception as e:
-        print(f"Aviso: não foi possível registrar no caixa -> {e}")
+    except Exception:
+        pass
 
 def gerar_pdf_bytes(venda):
     pdf = FPDF(); pdf.add_page()
@@ -302,7 +298,7 @@ elif menu == "🥚 Incubação":
         st.info("Nenhuma incubação cadastrada.")
 
 # ==========================================
-# ABA: VENDAS
+# ABA: VENDAS (MANTIDA + CANCELADAS OCULTAS)
 # ==========================================
 elif menu == "💰 Vendas":
     st.subheader("Registrar Venda (Baixa Automática no Estoque)")
@@ -350,54 +346,56 @@ elif menu == "💰 Vendas":
     df_vendas = pd.DataFrame(res_ven.data)
     if not df_vendas.empty:
         df_v = df_vendas.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
-        st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
+        df_v_exib = df_v[df_v['Status'] != 'Cancelada']
+        st.dataframe(df_v_exib[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
 
-        st.markdown("### 🛠️ Ações em Vendas")
-        vid = st.selectbox("ID da Venda:", df_v['ID'].tolist())
-        vrow = df_v[df_v['ID'] == vid].iloc[0]
-        c1, c2 = st.columns(2)
-        with c1:
-            if st.button("💵 Quitar Venda"):
-                if vrow['Status'] != 'Quitado':
-                    supabase.table("vendas").update({"status_pagamento":"Quitado"}).eq("id", int(vid)).execute()
-                    registrar_caixa("Entrada", f"Quitação venda #{vid} ({vrow['Cliente']})", float(vrow['Total']), "Vendas")
-                    st.success("Quitada!"); st.rerun()
-                else:
-                    st.info("Esta venda já está quitada.")
-        with c2:
-            if st.button("❌ Estornar / Cancelar"):
-                if vrow['Status'] != 'Cancelada':
-                    supabase.table("vendas").update({"status_pagamento":"Cancelada"}).eq("id", int(vid)).execute()
-                    rp = supabase.table("estoque").select("quantidade").eq("produto", vrow['Produto']).execute()
-                    if rp.data:
-                        supabase.table("estoque").update({"quantidade": rp.data[0]['quantidade'] + int(vrow['Qtd'])}).eq("produto", vrow['Produto']).execute()
-                    registrar_caixa("Saida", f"Estorno venda #{vid}", float(vrow['Total']), "Estorno")
-                    st.success("Cancelada e estornada!"); st.rerun()
-                else:
-                    st.warning("Esta venda já foi cancelada.")
+        if not df_v_exib.empty:
+            st.markdown("### 🛠️ Ações em Vendas")
+            vid = st.selectbox("ID da Venda:", df_v_exib['ID'].tolist())
+            vrow = df_v_exib[df_v_exib['ID'] == vid].iloc[0]
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("💵 Quitar Venda"):
+                    if vrow['Status'] != 'Quitado':
+                        supabase.table("vendas").update({"status_pagamento":"Quitado"}).eq("id", int(vid)).execute()
+                        registrar_caixa("Entrada", f"Quitação venda #{vid} ({vrow['Cliente']})", float(vrow['Total']), "Vendas")
+                        st.success("Quitada!"); st.rerun()
+                    else:
+                        st.info("Esta venda já está quitada.")
+            with c2:
+                if st.button("❌ Estornar / Cancelar"):
+                    if vrow['Status'] != 'Cancelada':
+                        supabase.table("vendas").update({"status_pagamento":"Cancelada"}).eq("id", int(vid)).execute()
+                        rp = supabase.table("estoque").select("quantidade").eq("produto", vrow['Produto']).execute()
+                        if rp.data:
+                            supabase.table("estoque").update({"quantidade": rp.data[0]['quantidade'] + int(vrow['Qtd'])}).eq("produto", vrow['Produto']).execute()
+                        registrar_caixa("Saida", f"Estorno venda #{vid}", float(vrow['Total']), "Estorno")
+                        st.success("Cancelada e estornada!"); st.rerun()
 
-        if is_master:
-            st.markdown("### ✏️ Editar / Excluir Venda (Master)")
-            ce1, ce2, ce3 = st.columns(3)
-            with ce1: novo_cli_v = st.text_input("Cliente", vrow['Cliente'], key="ed_v_cli")
-            with ce2: nova_qtd_v = st.number_input("Qtd", min_value=1, step=1, value=int(vrow['Qtd']), key="ed_v_qtd")
-            with ce3: novo_tot_v = st.number_input("Total (R$)", min_value=0.0, step=0.5, value=float(vrow['Total']), key="ed_v_tot")
-            cb1, cb2 = st.columns(2)
-            with cb1:
-                if st.button("💾 Salvar Alterações Venda"):
-                    supabase.table("vendas").update({"cliente":novo_cli_v,"qtd":int(nova_qtd_v),"valor_total":novo_tot_v}).eq("id", int(vid)).execute()
-                    st.success("Venda alterada!"); st.rerun()
-            with cb2:
-                if st.button("🗑️ Excluir Venda Definitivamente"):
-                    supabase.table("vendas").delete().eq("id", int(vid)).execute()
-                    st.success("Venda excluída!"); st.rerun()
+            if is_master:
+                st.markdown("### ✏️ Editar / Excluir Venda (Master)")
+                ce1, ce2, ce3 = st.columns(3)
+                with ce1: novo_cli_v = st.text_input("Cliente", vrow['Cliente'], key="ed_v_cli")
+                with ce2: nova_qtd_v = st.number_input("Qtd", min_value=1, step=1, value=int(vrow['Qtd']), key="ed_v_qtd")
+                with ce3: novo_tot_v = st.number_input("Total (R$)", min_value=0.0, step=0.5, value=float(vrow['Total']), key="ed_v_tot")
+                cb1, cb2 = st.columns(2)
+                with cb1:
+                    if st.button("💾 Salvar Alterações Venda"):
+                        supabase.table("vendas").update({"cliente":novo_cli_v,"qtd":int(nova_qtd_v),"valor_total":novo_tot_v}).eq("id", int(vid)).execute()
+                        st.success("Venda alterada!"); st.rerun()
+                with cb2:
+                    if st.button("🗑️ Excluir Venda Definitivamente"):
+                        supabase.table("vendas").delete().eq("id", int(vid)).execute()
+                        st.success("Venda excluída!"); st.rerun()
 
-        st.markdown("#### 📄 Recibo PDF (2 Vias)")
-        v_pdf = {'data':vrow['Data'],'cliente':vrow['Cliente'],'produto':vrow['Produto'],'qtd':vrow['Qtd'],'valor_unit':vrow['V.Unit'],'desconto':vrow['Desc'],'valor_total':vrow['Total'],'tipo_pagamento':vrow['Pagamento'],'status_pagamento':vrow['Status']}
-        st.download_button("⬇️ Baixar Recibo PDF", gerar_pdf_bytes(v_pdf), file_name=f"recibo_{vid}.pdf", mime="application/pdf")
+            st.markdown("#### 📄 Recibo PDF (2 Vias)")
+            v_pdf = {'data':vrow['Data'],'cliente':vrow['Cliente'],'produto':vrow['Produto'],'qtd':vrow['Qtd'],'valor_unit':vrow['V.Unit'],'desconto':vrow['Desc'],'valor_total':vrow['Total'],'tipo_pagamento':vrow['Pagamento'],'status_pagamento':vrow['Status']}
+            st.download_button("⬇️ Baixar Recibo PDF", gerar_pdf_bytes(v_pdf), file_name=f"recibo_{vid}.pdf", mime="application/pdf")
+        else:
+            st.info("Nenhuma venda ativa no momento.")
 
 # ==========================================
-# ABA: ESTOQUE
+# ABA: ESTOQUE (MANTIDO COM VALORES E EDIÇÃO)
 # ==========================================
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
@@ -519,7 +517,7 @@ elif menu == "💵 Caixa / Financeiro":
         st.info("Nenhuma movimentação registrada.")
 
 # ==========================================
-# ABA: RELATÓRIOS COMPLETOS
+# ABA: RELATÓRIOS COMPLETOS (INCLUI CANCELADAS)
 # ==========================================
 elif menu == "📋 Relatórios Completos":
     st.subheader("📋 Relatório Geral de Cadastros")
@@ -548,7 +546,7 @@ elif menu == "📋 Relatórios Completos":
         st.dataframe(df_i[["ID","Ave","Qtd","Data Início","Dias","Data Final (Eclosão)","Status"]], use_container_width=True)
     else: st.info("Nenhuma incubação no período selecionado.")
 
-    st.markdown("### 💰 2. Vendas Realizadas")
+    st.markdown("### 💰 2. Vendas Realizadas (Incluindo Canceladas)")
     if not df_ven_f.empty:
         df_v = df_ven_f.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
         st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
