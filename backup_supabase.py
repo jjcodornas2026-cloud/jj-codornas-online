@@ -3,8 +3,9 @@ import json
 import datetime
 import requests
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
+# Limpa espaços e quebras de linha invisíveis dos Secrets
+SUPABASE_URL = os.environ["SUPABASE_URL"].strip().rstrip("/")
+SUPABASE_KEY = os.environ["SUPABASE_SERVICE_KEY"].strip()
 
 tabelas = ["incubacao", "vendas", "estoque", "caixa", "configuracoes", "usuarios"]
 backup = {"data_backup": datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
