@@ -80,15 +80,12 @@ if not st.session_state["logado"]:
     fazer_login()
     st.stop()
 
-# Usuário logado
 usuario_logado = st.session_state["usuario"]
 tipo_usuario = st.session_state["tipo"]
 
-# Cabeçalho
 st.markdown('<div class="titulo-jj">🐦 JJ CODORNAS</div>', unsafe_allow_html=True)
 st.markdown(f'<div class="subtitulo-jj">Olá, {usuario_logado} ({tipo_usuario}) — Do Sítio para sua Mesa!</div>', unsafe_allow_html=True)
 
-# Menu lateral com Dashboard em primeiro
 menu = st.sidebar.selectbox("🌾 Menu", [
     "📊 Dashboard",
     "🥚 Incubação",
@@ -149,13 +146,50 @@ def gerar_pdf_bytes(venda):
     escrever_via("VIA DO ESTABELECIMENTO")
     return bytes(pdf.output(dest='S').encode('latin-1'))
 
+def filtrar_por_data(df, coluna_data, filtro_tipo, data_ref):
+    """Filtra um DataFrame pela coluna de data em formato DD/MM/AAAA."""
+    if df.empty or filtro_tipo == "Tudo":
+        return df
+    df = df.copy()
+    # Converte para datetime com segurança
+    datas = pd.to_datetime(df[coluna_data], format="%d/%m/%Y", errors="coerce")
+    if filtro_tipo == "Dia":
+        mask = datas.dt.date == data_ref
+    elif filtro_tipo == "Mês":
+        mask = (datas.dt.month == data_ref.month) & (datas.dt.year == data_ref.year)
+    elif filtro_tipo == "Ano":
+        mask = datas.dt.year == data_ref.year
+    else:
+        mask = True
+    return df[mask]
+
+def controle_periodo(key_prefix):
+    """Renderiza os campos Dia, Mês e Ano e retorna (filtro_tipo, data_ref)."""
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        filtro = st.selectbox("Período", ["Dia", "Mês", "Ano", "Tudo"], key=f"{key_prefix}_filtro")
+    hoje = datetime.date.today()
+    with c2:
+        dia = st.number_input("Dia", min_value=1, max_value=31, value=hoje.day, step=1, key=f"{key_prefix}_dia")
+    with c3:
+        mes = st.number_input("Mês", min_value=1, max_value=12, value=hoje.month, step=1, key=f"{key_prefix}_mes")
+    with c4:
+        ano = st.number_input("Ano", min_value=2000, max_value=2100, value=hoje.year, step=1, key=f"{key_prefix}_ano")
+    # Ajusta dia inválido para o mês escolhido
+    try:
+        data_ref = datetime.date(int(ano), int(mes), int(dia))
+    except ValueError:
+        data_ref = datetime.date(int(ano), int(mes), 28)
+    return filtro, data_ref
+
 # ==========================================
-# ABA: DASHBOARD (NOVO)
+# ABA: DASHBOARD COM FILTRO DIA/MÊS/ANO
 # ==========================================
 if menu == "📊 Dashboard":
     st.subheader("📊 Painel Geral - Resumo do Sistema")
 
-    # Busca dados para o resumo
+    filtro, data_ref = controle_periodo("dash")
+
     df_inc = pd.DataFrame(supabase.table("incubacao").select("*").execute().data)
     df_ven = pd.DataFrame(supabase.table("vendas").select("*").execute().data)
     df_est = pd.DataFrame(supabase.table("estoque").select("*").execute().data)
@@ -163,18 +197,24 @@ if menu == "📊 Dashboard":
     res_cfg = supabase.table("configuracoes").select("*").eq("chave", "saldo_inicial").execute()
     saldo_ini = float(res_cfg.data[0]["valor"]) if res_cfg.data else 0.0
 
-    ent = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
-    sai = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
+    # Filtra vendas, caixa e incubações pelo período
+    df_ven_f = filtrar_por_data(df_ven, "data", filtro, data_ref)
+    df_cx_f  = filtrar_por_data(df_cx, "data", filtro, data_ref)
+    df_inc_f = filtrar_por_data(df_inc, "data_inicio", filtro, data_ref)
+
+    ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
+    sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
     saldo_atual = saldo_ini + ent - sai
 
-    total_ovos = int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0
-    inc_ativas = int((df_inc['status'] == 'Incubando').sum()) if not df_inc.empty else 0
-    total_vendido = float(df_ven[df_ven['status_pagamento'] != 'Cancelada']['valor_total'].sum()) if not df_ven.empty else 0.0
+    total_ovos = int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0
+    inc_ativas = int((df_inc_f['status'] == 'Incubando').sum()) if not df_inc_f.empty else 0
+    total_vendido = float(df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada']['valor_total'].sum()) if not df_ven_f.empty else 0.0
     total_estoque = int(df_est['quantidade'].sum()) if not df_est.empty else 0
 
-    # Cartões de Resumo
+    st.caption(f"Período selecionado: **{filtro}** — Referência: **{data_ref.strftime('%d/%m/%Y')}**")
+
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("💰 Saldo em Caixa", f"R$ {saldo_atual:.2f}")
+    c1.metric("💰 Saldo em Caixa (Período)", f"R$ {saldo_atual:.2f}")
     c2.metric("🛒 Total Vendido", f"R$ {total_vendido:.2f}")
     c3.metric("🥚 Incubações Ativas", inc_ativas)
     c4.metric("🐣 Ovos Incubados", total_ovos)
@@ -183,9 +223,8 @@ if menu == "📊 Dashboard":
     c5.metric("📦 Itens em Estoque", total_estoque)
     c6.metric("💰 Entradas Caixa", f"R$ {ent:.2f}")
     c7.metric("📉 Saídas Caixa", f"R$ {sai:.2f}")
-    c8.metric("🧾 Total de Vendas", len(df_ven))
+    c8.metric("🧾 Total de Vendas", len(df_ven_f))
 
-    # Gráfico simples de barras comparativo
     st.markdown("### 📈 Visão Geral (Vendas x Entradas Caixa x Ovos)")
     graf_data = pd.DataFrame({
         "Categoria": ["Vendas (R$)", "Entradas Caixa (R$)", "Ovos Incubados"],
@@ -193,14 +232,13 @@ if menu == "📊 Dashboard":
     }).set_index("Categoria")
     st.bar_chart(graf_data)
 
-    # Últimos registros
-    st.markdown("### 🕒 Últimas Atividades")
-    if not df_ven.empty:
+    st.markdown("### 🕒 Últimas Atividades do Período")
+    if not df_ven_f.empty:
         st.write("**Últimas Vendas:**")
-        st.dataframe(df_ven[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
-    if not df_inc.empty:
+        st.dataframe(df_ven_f[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
+    if not df_inc_f.empty:
         st.write("**Últimas Incubações:**")
-        st.dataframe(df_inc[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
+        st.dataframe(df_inc_f[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
 
 # ==========================================
 # ABA: INCUBAÇÃO
@@ -440,66 +478,61 @@ elif menu == "💵 Caixa / Financeiro":
         st.info("Nenhuma movimentação registrada.")
 
 # ==========================================
-# ABA: RELATÓRIOS COMPLETOS
+# ABA: RELATÓRIOS COMPLETOS (SEM USUÁRIOS + FILTRO)
 # ==========================================
 elif menu == "📋 Relatórios Completos":
-    st.subheader("📋 Relatório Geral de Todos os Cadastros")
+    st.subheader("📋 Relatório Geral de Cadastros")
+
+    filtro_r, data_ref_r = controle_periodo("rel")
 
     res_inc = supabase.table("incubacao").select("*").execute()
     res_ven = supabase.table("vendas").select("*").execute()
     res_est = supabase.table("estoque").select("*").execute()
     res_cx  = supabase.table("caixa").select("*").execute()
-    res_usr = supabase.table("usuarios").select("id, user_nome, tipo").execute()
 
     df_inc = pd.DataFrame(res_inc.data)
     df_ven = pd.DataFrame(res_ven.data)
     df_est = pd.DataFrame(res_est.data)
     df_cx  = pd.DataFrame(res_cx.data)
-    df_usr = pd.DataFrame(res_usr.data)
 
-    # Resumo em cartões
+    df_inc_f = filtrar_por_data(df_inc, "data_inicio", filtro_r, data_ref_r)
+    df_ven_f = filtrar_por_data(df_ven, "data", filtro_r, data_ref_r)
+    df_cx_f  = filtrar_por_data(df_cx, "data", filtro_r, data_ref_r)
+
+    st.caption(f"Período selecionado: **{filtro_r}** — Referência: **{data_ref_r.strftime('%d/%m/%Y')}**")
+
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Incubações", len(df_inc))
-    c2.metric("Ovos Incubados", int(df_inc['qtd_ovos'].sum()) if not df_inc.empty else 0)
-    c3.metric("Total Vendido (R$)", f"{df_ven['valor_total'].sum():.2f}" if not df_ven.empty else "0.00")
+    c1.metric("Incubações", len(df_inc_f))
+    c2.metric("Ovos Incubados", int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0)
+    c3.metric("Total Vendido (R$)", f"{df_ven_f['valor_total'].sum():.2f}" if not df_ven_f.empty else "0.00")
     c4.metric("Itens em Estoque", int(df_est['quantidade'].sum()) if not df_est.empty else 0)
 
-    # 1. Incubações
     st.markdown("### 🥚 1. Incubações (Data Início x Eclosão)")
-    if not df_inc.empty:
-        df_i = df_inc.rename(columns={"id":"ID","ave":"Ave","qtd_ovos":"Qtd","data_inicio":"Data Início","dias_incubacao":"Dias","data_eclosao":"Data Final (Eclosão)","status":"Status"})
+    if not df_inc_f.empty:
+        df_i = df_inc_f.rename(columns={"id":"ID","ave":"Ave","qtd_ovos":"Qtd","data_inicio":"Data Início","dias_incubacao":"Dias","data_eclosao":"Data Final (Eclosão)","status":"Status"})
         st.dataframe(df_i[["ID","Ave","Qtd","Data Início","Dias","Data Final (Eclosão)","Status"]], use_container_width=True)
     else:
-        st.info("Nenhuma incubação cadastrada.")
+        st.info("Nenhuma incubação no período selecionado.")
 
-    # 2. Vendas
     st.markdown("### 💰 2. Vendas Realizadas")
-    if not df_ven.empty:
-        df_v = df_ven.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
+    if not df_ven_f.empty:
+        df_v = df_ven_f.rename(columns={"id":"ID","cliente":"Cliente","produto":"Produto","qtd":"Qtd","valor_unit":"V.Unit","desconto":"Desc","valor_total":"Total","tipo_pagamento":"Pagamento","status_pagamento":"Status","data":"Data"})
         st.dataframe(df_v[["ID","Cliente","Produto","Qtd","V.Unit","Desc","Total","Pagamento","Status","Data"]], use_container_width=True)
     else:
-        st.info("Nenhuma venda registrada.")
+        st.info("Nenhuma venda no período selecionado.")
 
-    # 3. Estoque
     st.markdown("### 📦 3. Estoque de Mercadorias")
     if not df_est.empty:
         st.dataframe(df_est, use_container_width=True)
     else:
         st.info("Nenhum item em estoque.")
 
-    # 4. Caixa / Financeiro
     st.markdown("### 💵 4. Movimentações do Caixa")
-    if not df_cx.empty:
-        df_c = df_cx.rename(columns={"id":"ID","tipo":"Tipo","descricao":"Descrição","valor":"Valor (R$)","data":"Data","origem":"Origem"})
+    if not df_cx_f.empty:
+        df_c = df_cx_f.rename(columns={"id":"ID","tipo":"Tipo","descricao":"Descrição","valor":"Valor (R$)","data":"Data","origem":"Origem"})
         st.dataframe(df_c, use_container_width=True)
     else:
-        st.info("Nenhuma movimentação no caixa.")
-
-    # 5. Usuários
-    st.markdown("### 👥 5. Usuários Cadastrados")
-    if not df_usr.empty:
-        df_u = df_usr.rename(columns={"id":"ID","user_nome":"Usuário","tipo":"Tipo"})
-        st.dataframe(df_u, use_container_width=True)
+        st.info("Nenhuma movimentação no período selecionado.")
 
 # ==========================================
 # ABA: USUÁRIOS (SÓ MASTER)
