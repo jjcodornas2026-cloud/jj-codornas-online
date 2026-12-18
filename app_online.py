@@ -184,7 +184,7 @@ def restaurar_backup_json(arquivo_json):
     return True
 
 # ==========================================
-# ABA: DASHBOARD
+# ABA: DASHBOARD (CORRIGIDO)
 # ==========================================
 if menu == "📊 Dashboard":
     st.subheader("📊 Painel Geral - Resumo do Sistema")
@@ -205,7 +205,12 @@ if menu == "📊 Dashboard":
 
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
     sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
-    saldo_atual = saldo_ini + ent - sai
+
+    # Se período for "Tudo", mostra saldo acumulado real; nos demais, mostra o movimento líquido do período
+    if filtro == "Tudo":
+        saldo_atual = saldo_ini + ent - sai
+    else:
+        saldo_atual = ent - sai
 
     total_ovos = int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0
     inc_ativas = int((df_inc_f['status'] == 'Incubando').sum()) if not df_inc_f.empty else 0
@@ -216,7 +221,7 @@ if menu == "📊 Dashboard":
     st.caption(f"Período selecionado: **{filtro}** — Referência: **{data_ref.strftime('%d/%m/%Y')}**")
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("💰 Saldo em Caixa (Período)", f"R$ {saldo_atual:.2f}")
+    c1.metric("💰 Movimento do Caixa (Período)", f"R$ {saldo_atual:.2f}")
     c2.metric("🛒 Total Vendido", f"R$ {total_vendido:.2f}")
     c3.metric("🥚 Incubações Ativas", inc_ativas)
     c4.metric("🐣 Ovos Incubados", total_ovos)
@@ -398,7 +403,7 @@ elif menu == "💰 Vendas":
             st.info("Nenhuma venda ativa no momento.")
 
 # ==========================================
-# ABA: ESTOQUE (CORRIGIDO COM FEEDBACK VISÍVEL)
+# ABA: ESTOQUE
 # ==========================================
 elif menu == "📦 Estoque":
     st.subheader("Cadastro e Controle de Estoque")
