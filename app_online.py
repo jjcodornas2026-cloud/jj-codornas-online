@@ -203,14 +203,14 @@ if menu == "📊 Dashboard":
 
     df_ven_validas = df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada'] if not df_ven_f.empty else pd.DataFrame()
 
+    # Entradas e Saídas do PERÍODO (para os cartões do período)
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
     sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
 
-    # Se período for "Tudo", mostra saldo acumulado real; nos demais, mostra o movimento líquido do período
-    if filtro == "Tudo":
-        saldo_atual = saldo_ini + ent - sai
-    else:
-        saldo_atual = ent - sai
+    # Saldo REAL em Caixa (sempre acumulado, igual à aba Caixa/Financeiro)
+    ent_total = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
+    sai_total = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
+    saldo_atual = saldo_ini + ent_total - sai_total
 
     total_ovos = int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0
     inc_ativas = int((df_inc_f['status'] == 'Incubando').sum()) if not df_inc_f.empty else 0
@@ -221,15 +221,15 @@ if menu == "📊 Dashboard":
     st.caption(f"Período selecionado: **{filtro}** — Referência: **{data_ref.strftime('%d/%m/%Y')}**")
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("💰 Movimento do Caixa (Período)", f"R$ {saldo_atual:.2f}")
+    c1.metric("💰 Saldo em Caixa", f"R$ {saldo_atual:.2f}")
     c2.metric("🛒 Total Vendido", f"R$ {total_vendido:.2f}")
     c3.metric("🥚 Incubações Ativas", inc_ativas)
     c4.metric("🐣 Ovos Incubados", total_ovos)
 
     c5, c6, c7, c8 = st.columns(4)
     c5.metric("📦 Itens em Estoque", total_estoque)
-    c6.metric("💰 Entradas Caixa", f"R$ {ent:.2f}")
-    c7.metric("📉 Saídas Caixa", f"R$ {sai:.2f}")
+    c6.metric("💰 Entradas Caixa (Período)", f"R$ {ent:.2f}")
+    c7.metric("📉 Saídas Caixa (Período)", f"R$ {sai:.2f}")
     c8.metric("🧾 Total de Vendas", qtd_vendas_validas)
 
     st.markdown("### 📈 Visão Geral (Vendas x Entradas Caixa x Ovos)")
