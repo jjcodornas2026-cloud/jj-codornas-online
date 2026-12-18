@@ -184,7 +184,7 @@ def restaurar_backup_json(arquivo_json):
     return True
 
 # ==========================================
-# ABA: DASHBOARD (CORRIGIDO)
+# ABA: DASHBOARD
 # ==========================================
 if menu == "📊 Dashboard":
     st.subheader("📊 Painel Geral - Resumo do Sistema")
@@ -203,16 +203,13 @@ if menu == "📊 Dashboard":
 
     df_ven_validas = df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada'] if not df_ven_f.empty else pd.DataFrame()
 
-    # Entradas e Saídas do PERÍODO
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
     sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
 
-    # Saldo REAL em Caixa (sempre acumulado)
     ent_total = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
     sai_total = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
     saldo_atual = saldo_ini + ent_total - sai_total
 
-    # Incubações Ativas e Ovos SEMPRE globais (status Incubando)
     df_inc_ativas = df_inc[df_inc['status'] == 'Incubando'] if not df_inc.empty else pd.DataFrame()
     inc_ativas = len(df_inc_ativas)
     total_ovos = int(df_inc_ativas['qtd_ovos'].sum()) if not df_inc_ativas.empty else 0
@@ -631,7 +628,7 @@ elif menu == "💾 Backup":
                     st.error(f"Erro ao restaurar backup: {e}")
 
 # ==========================================
-# ABA: USUÁRIOS (SÓ MASTER)
+# ABA: USUÁRIOS (SÓ MASTER) - CORRIGIDA
 # ==========================================
 elif menu == "👥 Usuários":
     st.subheader("👥 Gerenciar Usuários")
@@ -643,7 +640,7 @@ elif menu == "👥 Usuários":
         with col_u2: nova_s = st.text_input("Senha", type="password", key="nova_senha_input")
         with col_u3: novo_t = st.selectbox("Tipo", ["Comum", "Master"], key="novo_tipo_input")
         if st.button("Cadastrar Usuário", key="btn_cad_user"):
-            if not novo_u or not novo_s: st.warning("Preencha usuário e senha.")
+            if not novo_u or not nova_s: st.warning("Preencha usuário e senha.")
             else:
                 existe = supabase.table("usuarios").select("id").eq("user_nome", novo_u).execute()
                 if existe.data: st.warning(f"O usuário '{novo_u}' já está cadastrado.")
