@@ -1,0 +1,115 @@
+{
+  "data_backup": "18/12/2026 03:36:32",
+  "incubacao": [
+    {
+      "id": 1,
+      "ave": "Galinha",
+      "qtd_ovos": 30,
+      "data_inicio": "04/12/2026",
+      "dias_incubacao": 21,
+      "data_eclosao": "25/12/2026",
+      "status": "Incubando"
+    }
+  ],
+  "vendas": [
+    {
+      "id": 3,
+      "produto": "ovos de galinha",
+      "qtd": 30,
+      "valor_unit": 1,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Cancelada",
+      "cliente": "Venda teste",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "qtd": 1,
+      "valor_unit": 30,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Quitado",
+      "cliente": "Cida Marques",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    }
+  ],
+  "estoque": [
+    {
+      "id": 1,
+      "produto": "Ovos de Galinha",
+      "categoria": "Ovos",
+      "quantidade": 12,
+      "preco_unit": 15,
+      "estoque_min": 1,
+      "unidade": "Dúzia"
+    },
+    {
+      "id": 7,
+      "produto": "Conserva de ovos de codornas",
+      "categoria": "Outros",
+      "quantidade": 1,
+      "preco_unit": 20,
+      "estoque_min": 1,
+      "unidade": "Unidade"
+    },
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "categoria": "Ovos",
+      "quantidade": 27,
+      "preco_unit": 30,
+      "estoque_min": 1,
+      "unidade": "Bandeja (30)"
+    }
+  ],
+  "caixa": [
+    {
+      "id": 6,
+      "tipo": "Saida",
+      "descricao": "Ração de postura Codornas ",
+      "valor": 70,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 8,
+      "tipo": "Entrada",
+      "descricao": "Venda à vista: Ovo de galinha (Cida Marques)",
+      "valor": 30,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    }
+  ],
+  "configuracoes": [
+    {
+      "chave": "saldo_inicial",
+      "valor": "1244.81"
+    }
+  ],
+  "usuarios": [
+    {
+      "id": 1,
+      "user_nome": "admin",
+      "senha": "1234",
+      "tipo": "Master"
+    },
+    {
+      "id": 5,
+      "user_nome": "julio",
+      "senha": "4052",
+      "tipo": "Master"
+    },
+    {
+      "id": 6,
+      "user_nome": "julcelio",
+      "senha": "1304",
+      "tipo": "Master"
+    }
+  ]
+}
