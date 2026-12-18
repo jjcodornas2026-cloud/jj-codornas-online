@@ -203,17 +203,20 @@ if menu == "📊 Dashboard":
 
     df_ven_validas = df_ven_f[df_ven_f['status_pagamento'] != 'Cancelada'] if not df_ven_f.empty else pd.DataFrame()
 
-    # Entradas e Saídas do PERÍODO (para os cartões do período)
+    # Entradas e Saídas do PERÍODO
     ent = float(df_cx_f[df_cx_f['tipo'] == 'Entrada']['valor'].sum()) if not df_cx_f.empty else 0.0
     sai = float(df_cx_f[df_cx_f['tipo'] == 'Saida']['valor'].sum()) if not df_cx_f.empty else 0.0
 
-    # Saldo REAL em Caixa (sempre acumulado, igual à aba Caixa/Financeiro)
+    # Saldo REAL em Caixa (sempre acumulado)
     ent_total = float(df_cx[df_cx['tipo'] == 'Entrada']['valor'].sum()) if not df_cx.empty else 0.0
     sai_total = float(df_cx[df_cx['tipo'] == 'Saida']['valor'].sum()) if not df_cx.empty else 0.0
     saldo_atual = saldo_ini + ent_total - sai_total
 
-    total_ovos = int(df_inc_f['qtd_ovos'].sum()) if not df_inc_f.empty else 0
-    inc_ativas = int((df_inc_f['status'] == 'Incubando').sum()) if not df_inc_f.empty else 0
+    # Incubações Ativas e Ovos SEMPRE globais (status Incubando)
+    df_inc_ativas = df_inc[df_inc['status'] == 'Incubando'] if not df_inc.empty else pd.DataFrame()
+    inc_ativas = len(df_inc_ativas)
+    total_ovos = int(df_inc_ativas['qtd_ovos'].sum()) if not df_inc_ativas.empty else 0
+
     total_vendido = float(df_ven_validas['valor_total'].sum()) if not df_ven_validas.empty else 0.0
     qtd_vendas_validas = len(df_ven_validas)
     total_estoque = int(df_est['quantidade'].sum()) if not df_est.empty else 0
@@ -243,9 +246,9 @@ if menu == "📊 Dashboard":
     if not df_ven_validas.empty:
         st.write("**Últimas Vendas:**")
         st.dataframe(df_ven_validas[['id','cliente','produto','valor_total','data']].head(5), use_container_width=True)
-    if not df_inc_f.empty:
-        st.write("**Últimas Incubações:**")
-        st.dataframe(df_inc_f[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
+    if not df_inc_ativas.empty:
+        st.write("**Incubações em Andamento:**")
+        st.dataframe(df_inc_ativas[['id','ave','qtd_ovos','data_inicio','data_eclosao','status']].head(5), use_container_width=True)
 
 # ==========================================
 # ABA: INCUBAÇÃO
