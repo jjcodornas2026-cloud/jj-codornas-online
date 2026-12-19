@@ -1,0 +1,138 @@
+{
+  "data_backup": "19/12/2026 03:29:29",
+  "incubacao": [
+    {
+      "id": 1,
+      "ave": "Galinha",
+      "qtd_ovos": 30,
+      "data_inicio": "04/12/2026",
+      "dias_incubacao": 21,
+      "data_eclosao": "25/12/2026",
+      "status": "Incubando"
+    }
+  ],
+  "vendas": [
+    {
+      "id": 3,
+      "produto": "ovos de galinha",
+      "qtd": 30,
+      "valor_unit": 1,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Cancelada",
+      "cliente": "Venda teste",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "qtd": 1,
+      "valor_unit": 30,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Quitado",
+      "cliente": "Cida Marques",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 7,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 1,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Cancelada",
+      "cliente": "Cida Marques",
+      "data": "18/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 8,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 1,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 20,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Pendente",
+      "cliente": "Andre motorista da Enscon ",
+      "data": "18/12/2026",
+      "estoque_baixado": 1
+    }
+  ],
+  "estoque": [
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "categoria": "Ovos",
+      "quantidade": 30,
+      "preco_unit": 30,
+      "estoque_min": 1,
+      "unidade": "Bandeja (30)"
+    },
+    {
+      "id": 7,
+      "produto": "Conserva de ovos de codornas",
+      "categoria": "Conserva",
+      "quantidade": 2,
+      "preco_unit": 20,
+      "estoque_min": 1,
+      "unidade": "Unidade"
+    }
+  ],
+  "caixa": [
+    {
+      "id": 6,
+      "tipo": "Saida",
+      "descricao": "Ração de postura Codornas ",
+      "valor": 70,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 8,
+      "tipo": "Entrada",
+      "descricao": "Venda à vista: Ovo de galinha (Cida Marques)",
+      "valor": 30,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    }
+  ],
+  "configuracoes": [
+    {
+      "chave": "saldo_inicial",
+      "valor": "1244.81"
+    }
+  ],
+  "usuarios": [
+    {
+      "id": 1,
+      "user_nome": "admin",
+      "senha": "1234",
+      "tipo": "Master"
+    },
+    {
+      "id": 5,
+      "user_nome": "julio",
+      "senha": "4052",
+      "tipo": "Master"
+    },
+    {
+      "id": 6,
+      "user_nome": "julcelio",
+      "senha": "1304",
+      "tipo": "Master"
+    },
+    {
+      "id": 7,
+      "user_nome": "teste",
+      "senha": "102030",
+      "tipo": "Comum"
+    }
+  ]
+}
