@@ -1,0 +1,265 @@
+{
+  "data_backup": "23/12/2026 03:40:27",
+  "incubacao": [
+    {
+      "id": 1,
+      "ave": "Galinha",
+      "qtd_ovos": 30,
+      "data_inicio": "04/12/2026",
+      "dias_incubacao": 21,
+      "data_eclosao": "25/12/2026",
+      "status": "Incubando"
+    }
+  ],
+  "vendas": [
+    {
+      "id": 3,
+      "produto": "ovos de galinha",
+      "qtd": 30,
+      "valor_unit": 1,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Cancelada",
+      "cliente": "Venda teste",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "qtd": 1,
+      "valor_unit": 30,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Quitado",
+      "cliente": "Cida Marques",
+      "data": "17/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 7,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 1,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Cancelada",
+      "cliente": "Cida Marques",
+      "data": "18/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 8,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 1,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 20,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Quitado",
+      "cliente": "Andre motorista da Enscon ",
+      "data": "18/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 9,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 2,
+      "valor_unit": 40,
+      "desconto": 0,
+      "valor_total": 80,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Cancelada",
+      "cliente": "Joao da Enscon",
+      "data": "19/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 10,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 1,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 20,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Cancelada",
+      "cliente": "Andre motorista da Enscon ",
+      "data": "19/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 11,
+      "produto": "Conserva de ovos de codornas",
+      "qtd": 2,
+      "valor_unit": 20,
+      "desconto": 0,
+      "valor_total": 40,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Quitado",
+      "cliente": "Joao da Enscon",
+      "data": "19/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 12,
+      "produto": "Ovo de galinha",
+      "qtd": 1,
+      "valor_unit": 30,
+      "desconto": 0,
+      "valor_total": 30,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Pendente",
+      "cliente": "Neuza da Enscon",
+      "data": "22/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 13,
+      "produto": "Ovo de galinha",
+      "qtd": 2,
+      "valor_unit": 30,
+      "desconto": 0,
+      "valor_total": 60,
+      "tipo_pagamento": "À Vista",
+      "status_pagamento": "Quitado",
+      "cliente": "Mamão da Enscon",
+      "data": "22/12/2026",
+      "estoque_baixado": 1
+    },
+    {
+      "id": 14,
+      "produto": "Band. Codorna. 30",
+      "qtd": 3,
+      "valor_unit": 8,
+      "desconto": 0,
+      "valor_total": 24,
+      "tipo_pagamento": "A Prazo",
+      "status_pagamento": "Pendente",
+      "cliente": "Colega de Joao Paulo",
+      "data": "22/12/2026",
+      "estoque_baixado": 1
+    }
+  ],
+  "estoque": [
+    {
+      "id": 7,
+      "produto": "Conserva de ovos de codornas",
+      "categoria": "Conserva",
+      "quantidade": 0,
+      "preco_unit": 20,
+      "estoque_min": 10,
+      "unidade": "Unidade"
+    },
+    {
+      "id": 6,
+      "produto": "Ovo de galinha",
+      "categoria": "Ovos",
+      "quantidade": 1,
+      "preco_unit": 30,
+      "estoque_min": 10,
+      "unidade": "Bandeja (30)"
+    },
+    {
+      "id": 8,
+      "produto": "Band. Codorna. 30",
+      "categoria": "Ovos",
+      "quantidade": 0,
+      "preco_unit": 8,
+      "estoque_min": 10,
+      "unidade": "Bandeja (30)"
+    }
+  ],
+  "caixa": [
+    {
+      "id": 6,
+      "tipo": "Saida",
+      "descricao": "Ração de postura Codornas ",
+      "valor": 70,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 8,
+      "tipo": "Entrada",
+      "descricao": "Venda à vista: Ovo de galinha (Cida Marques)",
+      "valor": 30,
+      "data": "17/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 10,
+      "tipo": "Entrada",
+      "descricao": "Quitação venda #8 (Andre motorista da Enscon )",
+      "valor": 20,
+      "data": "19/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 15,
+      "tipo": "Entrada",
+      "descricao": "Venda à vista: Conserva de ovos de codornas (Joao da Enscon)",
+      "valor": 40,
+      "data": "19/12/2026",
+      "origem": "Vendas"
+    },
+    {
+      "id": 16,
+      "tipo": "Saida",
+      "descricao": "Ração 20k Franguinhos",
+      "valor": 65,
+      "data": "19/12/2026",
+      "origem": "Manual"
+    },
+    {
+      "id": 18,
+      "tipo": "Saida",
+      "descricao": "Balde Vazio 15  litros",
+      "valor": 16,
+      "data": "19/12/2026",
+      "origem": "Manual"
+    },
+    {
+      "id": 19,
+      "tipo": "Entrada",
+      "descricao": "Venda à vista: Ovo de galinha (Mamão da Enscon)",
+      "valor": 60,
+      "data": "22/12/2026",
+      "origem": "Vendas"
+    }
+  ],
+  "configuracoes": [
+    {
+      "chave": "saldo_inicial",
+      "valor": "1244.81"
+    }
+  ],
+  "usuarios": [
+    {
+      "id": 1,
+      "user_nome": "admin",
+      "senha": "1234",
+      "tipo": "Master"
+    },
+    {
+      "id": 5,
+      "user_nome": "julio",
+      "senha": "4052",
+      "tipo": "Master"
+    },
+    {
+      "id": 6,
+      "user_nome": "julcelio",
+      "senha": "1304",
+      "tipo": "Master"
+    },
+    {
+      "id": 7,
+      "user_nome": "teste",
+      "senha": "102030",
+      "tipo": "Comum"
+    }
+  ]
+}
